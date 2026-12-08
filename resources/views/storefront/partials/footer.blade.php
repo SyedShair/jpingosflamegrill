@@ -80,3 +80,13 @@
         </div>
     </div>
 </footer>
+
+  <!-- Guestplan booking widget -->
+  <script>
+    (function(g,s,t,p,l,n){
+      g["_gstpln"]={};
+      (l=s.createElement(t)),(n=s.getElementsByTagName(t)[0]);
+      l.async=1;l.src=p;n.parentNode.insertBefore(l,n);
+    })(window,document,"script","https://cdn.guestplan.com/widget.js");
+    _gstpln.accessKey = "393b113c696519decaa4a4f8bce5e74404e54d9a";
+  </script>

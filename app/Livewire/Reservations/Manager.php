@@ -83,7 +83,11 @@ class Manager extends Component
             }
         }
 
-        $r->update(['status' => $status]);
+        $r->update(['status' => $status] + match (true) {
+            $status === 'cancelled'                      => ['cancelled_at' => now(), 'cancelled_by' => 'staff'],
+            $r->status === 'cancelled'                   => ['cancelled_at' => null, 'cancelled_by' => null],
+            default                                      => [],
+        });
 
         session()->flash('status-message', 'Reservation updated.');
     }

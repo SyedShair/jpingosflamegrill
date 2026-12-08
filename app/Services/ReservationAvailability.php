@@ -19,6 +19,15 @@ class ReservationAvailability
     private ?ReservationSetting $settings = null;
     private ?Collection $hours = null;
     private ?Collection $tables = null;
+    private ?int $ignoreReservationId = null;
+
+    /** When a guest changes their own booking, that booking must not block itself. */
+    public function ignoreReservation(?int $id): static
+    {
+        $this->ignoreReservationId = $id;
+
+        return $this;
+    }
 
     public function settings(): ReservationSetting
     {
@@ -89,6 +98,7 @@ class ReservationAvailability
     public function occupancy(Carbon $from, Carbon $to): Collection
     {
         return Reservation::active()
+            ->when($this->ignoreReservationId, fn ($q, $id) => $q->where('id', '!=', $id))
             ->whereBetween('reservation_date', [$from->toDateString(), $to->toDateString()])
             ->get(['id', 'restaurant_table_id', 'reservation_date', 'start_time', 'end_time'])
             ->groupBy(fn ($r) => $r->reservation_date->toDateString());
@@ -211,6 +221,7 @@ class ReservationAvailability
             ->get();
 
         $busy = Reservation::active()
+            ->when($this->ignoreReservationId, fn ($q, $id) => $q->where('id', '!=', $id))
             ->whereDate('reservation_date', $day)
             ->where('start_time', '<', $end)
             ->where('end_time', '>', $start)

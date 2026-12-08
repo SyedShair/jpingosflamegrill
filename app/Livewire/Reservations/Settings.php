@@ -18,6 +18,7 @@ class Settings extends Component
     public int $dining_duration = 90;
     public int $advance_days = 30;
     public int $min_notice_minutes = 60;
+    public int $min_minutes_to_modify = 60;
     public int $last_seating_before_close = 60;
     public bool $is_accepting = true;
     public bool $send_confirmation_email = true;
@@ -35,7 +36,7 @@ class Settings extends Component
 
         $this->fill(ReservationSetting::current()->only([
             'slot_interval', 'dining_duration', 'advance_days',
-            'min_notice_minutes', 'last_seating_before_close', 'is_accepting',
+            'min_notice_minutes', 'min_minutes_to_modify', 'last_seating_before_close', 'is_accepting',
             'send_confirmation_email', 'guestplan_enabled',
         ]));
 
@@ -143,6 +144,7 @@ class Settings extends Component
             'dining_duration'           => 'required|integer|min:30|max:300',
             'advance_days'              => 'required|integer|min:1|max:365',
             'min_notice_minutes'        => 'required|integer|min:0|max:1440',
+            'min_minutes_to_modify'     => 'required|integer|min:0|max:10080',
             'last_seating_before_close' => 'required|integer|min:0|max:240',
             'is_accepting'              => 'boolean',
             'send_confirmation_email'   => 'boolean',

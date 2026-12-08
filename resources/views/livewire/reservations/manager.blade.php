@@ -146,6 +146,8 @@
                                     <td class="fw-bold">{{ $r->start_label }}</td>
                                     <td>
                                         <span class="fw-semibold {{ in_array($r->status, ['cancelled', 'no_show'], true) ? 'text-decoration-line-through' : '' }}">{{ $r->name }}</span>
+                                        @if ($r->customer_updated_at) <span class="badge bg-warning text-dark ms-1" title="Changed by the customer">Changed</span> @endif
+                                        @if ($r->status === 'cancelled' && $r->cancelled_by === 'customer') <span class="badge bg-danger ms-1">By customer</span> @endif
                                         <br><span class="text-muted small">{{ $r->phone }}</span>
                                         @if ($r->notes)
                                             <br><span class="text-warning small" title="{{ $r->notes }}">📝 {{ \Illuminate\Support\Str::limit($r->notes, 40) }}</span>
@@ -276,6 +278,23 @@
                                     <span class="badge bg-secondary">Not sent</span>
                                 @endif
                             </dd>
+
+                            @if ($selected->cancelled_by || $selected->customer_updated_at)
+                                <dt class="col-4 text-muted fw-normal">Changes</dt>
+                                <dd class="col-8">
+                                    @if ($selected->status === 'cancelled' && $selected->cancelled_by)
+                                        <span class="badge bg-danger">Cancelled by {{ $selected->cancelled_by }}</span>
+                                        <span class="text-muted small">{{ $selected->cancelled_at?->format('d M, g:i A') }}</span>
+                                    @endif
+                                    @if ($selected->customer_updated_at)
+                                        <span class="badge bg-warning text-dark">Changed by customer</span>
+                                        <span class="text-muted small">{{ $selected->customer_updated_at->format('d M, g:i A') }}</span>
+                                    @endif
+                                    @if ($selected->guestplan_status === 'synced')
+                                        <div class="text-danger small">Changes are not sent to GuestPlan automatically. Please update it there too.</div>
+                                    @endif
+                                </dd>
+                            @endif
                         </dl>
 
                         <div class="d-flex gap-2 flex-wrap mt-3">

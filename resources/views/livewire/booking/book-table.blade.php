@@ -26,7 +26,8 @@
                 <div><dt>Phone</dt><dd>{{ $phone }}</dd></div>
               </dl>
 
-              <p class="rb-muted">Need to change or cancel? Call us on {{ config('reservations.phone') }} and quote your reference.</p>
+              <p class="rb-muted">Need to change or cancel? Use the button below, or call us on {{ config('reservations.phone') }}.</p>
+              <a class="rb-linkbtn" href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('storefront.reservation.track', now()->addDays(60), ['ref' => $reference]) }}">Track this booking</a>
               <button type="button" class="rb-btn rb-btn-ghost" wire:click="startOver">Make another booking</button>
             </div>
           @else

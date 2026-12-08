@@ -26,6 +26,8 @@ class Reservation extends Model
     protected $casts = [
         'reservation_date'     => 'date',
         'confirmation_sent_at' => 'datetime',
+        'customer_updated_at'  => 'datetime',
+        'cancelled_at'         => 'datetime',
     ];
 
     protected static function booted(): void
@@ -59,6 +61,23 @@ class Reservation extends Model
     public function getStartLabelAttribute(): string
     {
         return Carbon::parse($this->start_time)->format('g:i a');
+    }
+
+    public function getStartsAtAttribute(): Carbon
+    {
+        return Carbon::parse($this->reservation_date->toDateString() . ' ' . $this->start_time);
+    }
+
+    /** Can the guest still change or cancel this booking online? */
+    public function customerCanModify(): bool
+    {
+        if (! in_array($this->status, ['pending', 'confirmed'], true)) {
+            return false;
+        }
+
+        $minutes = (int) ReservationSetting::current()->min_minutes_to_modify;
+
+        return now()->addMinutes($minutes)->lte($this->starts_at);
     }
 
     public function getStatusLabelAttribute(): string

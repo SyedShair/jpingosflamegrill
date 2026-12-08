@@ -229,6 +229,13 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold">Customers can change or cancel until (minutes before arrival)</label>
+                        <input type="number" class="form-control" min="0" max="10080" wire:model="min_minutes_to_modify">
+                        <div class="form-text">After this, the Track page asks them to call you instead.</div>
+                        @error('min_minutes_to_modify') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-semibold">Last booking before closing (minutes)</label>
                         <input type="number" class="form-control" min="0" max="240" wire:model="last_seating_before_close">
                         <div class="form-text">e.g. 60 with a 10:30 pm close makes 9:30 pm the last bookable time.</div>

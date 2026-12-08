@@ -1,21 +1,21 @@
-
 {{--
 |--------------------------------------------------------------------------
-| Madras Cafe Nottingham - SEO Head
+| Jpingo's Flame Grill Nottingham - SEO Head
 |--------------------------------------------------------------------------
+| Save as: resources/views/storefront/partials/seo-head.blade.php
 | Include in <head>:
 | @include('storefront.partials.seo-head')
 |
 | Per-page overrides:
-| @section('meta_title', 'Menu | Madras Cafe Nottingham')
-| @section('meta_description', 'Explore our Indian food menu in Nottingham.')
+| @section('meta_title', 'Menu | Jpingo\'s Flame Grill Nottingham')
+| @section('meta_description', 'Explore our steaks, grills and burgers in Nottingham.')
 |--------------------------------------------------------------------------
 --}}
 
 @php
     $s = \App\Models\Setting::current();
 
-    $brand = 'Madras Cafe';
+    $brand = "Jpingo's Flame Grill";
     $city = 'Nottingham';
     $homeUrl = url('/');
     $canonical = url()->current();
@@ -24,27 +24,35 @@
         ? route('storefront.menu.index')
         : $homeUrl;
 
+    $bookingUrl = \Illuminate\Support\Facades\Route::has('storefront.booking')
+        ? route('storefront.booking')
+        : null;
+
     /*
     |--------------------------------------------------------------------------
     | Delivery areas
     |--------------------------------------------------------------------------
     | IMPORTANT: Keep only areas where you genuinely provide delivery.
+    | (Carried over from the previous site: check and edit these.)
     */
 
     $deliveryAreas = [
+        'Nottingham City Centre',
+        'Lace Market',
+        'Hockley',
+        'Sneinton',
         'Lenton',
-        'Beeston',
+        'Radford',
+        'The Park',
+        'Meadows',
         'West Bridgford',
+        'Beeston',
         'Arnold',
         'Carlton',
         'Sherwood',
         'Mapperley',
-        'Radford',
         'Wollaton',
-        'Sneinton',
         'Bulwell',
-        'Bilborough',
-        'Aspley',
     ];
 
     $deliveryPostcodes = [
@@ -65,9 +73,9 @@
     |--------------------------------------------------------------------------
     */
 
-    $defaultTitle = 'Madras Cafe Nottingham | South Indian Restaurant & Indian Takeaway';
+    $defaultTitle = "Jpingo's Flame Grill Nottingham | Steakhouse, Grill & Gourmet Burgers";
 
-    $defaultDesc = 'Discover South Indian and Indian food at Madras Cafe Nottingham. Explore our menu, including dosa, idli, biryani and curries. Order online for delivery or collection.';
+    $defaultDesc = "Flame-grilled steaks, gourmet burgers, desi grills and Italian dishes at Jpingo's Flame Grill, Nottingham. Book a table or order online for delivery or collection.";
 
     $metaTitle = trim($__env->yieldContent('meta_title')) ?: $defaultTitle;
 
@@ -91,183 +99,159 @@
     |--------------------------------------------------------------------------
     | Cuisine and SEO keywords
     |--------------------------------------------------------------------------
-    | Only include food and services actually offered by your restaurant.
+    | Only keep food and services your menu really offers: delete any line
+    | for a dish you don't sell.
     */
 
     $servesCuisine = [
-        'Indian',
-        'South Indian',
-        'Chettinad',
-        'Kerala',
-        'Tamil',
-        'Hyderabadi',
+        'Steakhouse',
+        'Grill',
+        'Burgers',
+        'Desi',
+        'Italian',
     ];
 
     $seoKeywords = [
 
         // Brand and Nottingham
-        'Madras Cafe Nottingham',
-        'Madras Cafe Indian restaurant Nottingham',
-        'Indian takeaway Nottingham',
-        'Indian restaurant Nottingham',
-        'South Indian restaurant Nottingham',
-        'South Indian takeaway Nottingham',
-        'Indian food delivery Nottingham',
-        'order Indian food online Nottingham',
-        'Indian food collection Nottingham',
+        "Jpingo's Flame Grill",
+        "Jpingo's Flame Grill Nottingham",
+        'Jpingos Flame Grill',
+        'Jpingos Nottingham',
+        'steakhouse Nottingham',
+        'steak restaurant Nottingham',
+        'grill restaurant Nottingham',
+        'flame grill Nottingham',
+        'charcoal grill Nottingham',
+        'best steak Nottingham',
+        'restaurant Nottingham city centre',
+        'restaurant NG1',
+        'restaurant Poplar Street Nottingham',
+
+        // Booking and ordering
+        'book a table Nottingham',
+        'table booking Nottingham restaurant',
+        'restaurant reservations Nottingham',
+        'dinner reservations Nottingham',
+        'group booking restaurant Nottingham',
+        'order food online Nottingham',
+        'food delivery Nottingham',
+        'takeaway Nottingham',
+        'food collection Nottingham',
+        'grill takeaway Nottingham',
+        'steak delivery Nottingham',
+        'burger delivery Nottingham',
+
+        // Steaks
+        'steak Nottingham',
+        'ribeye steak Nottingham',
+        'sirloin steak Nottingham',
+        'T-bone steak Nottingham',
+        'fillet steak Nottingham',
+        'steak and chips Nottingham',
+        'steak dinner Nottingham',
+        'halal steak Nottingham',
+        'halal steakhouse Nottingham',
+
+        // Grills and desi
+        'mixed grill Nottingham',
+        'halal grill Nottingham',
+        'halal restaurant Nottingham',
+        'halal food Nottingham',
+        'grilled chicken Nottingham',
+        'peri peri chicken Nottingham',
+        'lamb chops Nottingham',
+        'chicken wings Nottingham',
+        'seekh kebab Nottingham',
+        'chicken tikka Nottingham',
+        'BBQ Nottingham',
+        'desi food Nottingham',
+        'desi restaurant Nottingham',
+        'Pakistani food Nottingham',
+        'karahi Nottingham',
+
+        // Burgers
+        'gourmet burgers Nottingham',
+        'burger restaurant Nottingham',
+        'best burgers Nottingham',
+        'halal burgers Nottingham',
+        'chicken burger Nottingham',
+        'beef burger Nottingham',
+        'smash burger Nottingham',
+        'burger and fries Nottingham',
+
+        // Italian
+        'Italian food Nottingham',
+        'pasta Nottingham',
+        'pizza Nottingham',
+        'lasagne Nottingham',
+        'creamy pasta Nottingham',
+
+        // Desserts
+        'desserts Nottingham',
+        'dessert restaurant Nottingham',
+        'cheesecake Nottingham',
+        'waffles Nottingham',
+        'milkshakes Nottingham',
+
+        // Occasions and catering
+        'family restaurant Nottingham',
+        'birthday dinner Nottingham',
+        'date night restaurant Nottingham',
+        'catering Nottingham',
+        'party catering Nottingham',
+        'event catering Nottingham',
+        'office catering Nottingham',
 
         // Local search
-        'Indian takeaway Nottingham city',
-        'Indian takeaway West Bridgford',
-        'Indian takeaway Beeston',
-        'Indian takeaway Lenton',
-        'Indian takeaway Sherwood',
-        'Indian takeaway Mapperley',
-        'Indian takeaway Arnold',
-        'Indian takeaway Carlton',
-        'Indian takeaway Sneinton',
-        'Indian takeaway Radford',
-        'Indian takeaway Wollaton',
-        'Indian takeaway Bilborough',
-        'Indian takeaway NG1',
-        'Indian takeaway NG2',
-        'Indian takeaway NG3',
-        'Indian takeaway NG4',
-        'Indian takeaway NG5',
-        'Indian takeaway NG6',
-        'Indian takeaway NG7',
-        'Indian takeaway NG8',
-        'Indian takeaway NG9',
-
-        // South Indian dishes
-        'Dosa Nottingham',
-        'Masala dosa Nottingham',
-        'Plain dosa Nottingham',
-        'Rava dosa Nottingham',
-        'Egg dosa Nottingham',
-        'Cheese dosa Nottingham',
-        'Onion dosa Nottingham',
-        'Podi dosa Nottingham',
-        'Idli Nottingham',
-        'Idli sambar Nottingham',
-        'Medu vada Nottingham',
-        'Uttapam Nottingham',
-        'Pongal Nottingham',
-        'Sambar Nottingham',
-        'South Indian breakfast Nottingham',
-        'South Indian thali Nottingham',
-
-        // Biryani
-        'Biryani Nottingham',
-        'Chicken biryani Nottingham',
-        'Lamb biryani Nottingham',
-        'Mutton biryani Nottingham',
-        'Vegetable biryani Nottingham',
-        'Egg biryani Nottingham',
-        'Hyderabadi biryani Nottingham',
-        'Chicken dum biryani Nottingham',
-
-        // Curries
-        'Chicken curry Nottingham',
-        'Chicken Chettinad Nottingham',
-        'Mutton Chettinad Nottingham',
-        'Madras curry Nottingham',
-        'Chicken Madras Nottingham',
-        'Lamb Madras Nottingham',
-        'Butter chicken Nottingham',
-        'Chicken tikka masala Nottingham',
-        'Chicken korma Nottingham',
-        'Chicken jalfrezi Nottingham',
-        'Lamb rogan josh Nottingham',
-        'Pepper chicken Nottingham',
-        'Kerala curry Nottingham',
-
-        // Vegetarian food
-        'Vegetarian Indian food Nottingham',
-        'Paneer curry Nottingham',
-        'Palak paneer Nottingham',
-        'Matar paneer Nottingham',
-        'Kadai paneer Nottingham',
-        'Chana masala Nottingham',
-        'Dal makhani Nottingham',
-        'Vegetable korma Nottingham',
-        'Indian vegan food Nottingham',
-
-        // Starters and snacks
-        'Indian starters Nottingham',
-        'Samosa Nottingham',
-        'Onion bhaji Nottingham',
-        'Chicken 65 Nottingham',
-        'Paneer tikka Nottingham',
-        'Pani puri Nottingham',
-        'Bhel puri Nottingham',
-        'Indian chaat Nottingham',
-        'Aloo tikki Nottingham',
-        'Pakora Nottingham',
-
-        // Breads and sides
-        'Garlic naan Nottingham',
-        'Butter naan Nottingham',
-        'Plain naan Nottingham',
-        'Tandoori roti Nottingham',
-        'Chapati Nottingham',
-        'Paratha Nottingham',
-        'Indian rice Nottingham',
-
-        // Desserts and drinks
-        'Gulab jamun Nottingham',
-        'Kulfi Nottingham',
-        'Rasmalai Nottingham',
-        'Jalebi Nottingham',
-        'Falooda Nottingham',
-        'Mango lassi Nottingham',
-        'Sweet lassi Nottingham',
-        'Masala chai Nottingham',
-        'Indian desserts Nottingham',
-
-        // Ordering and services
-        'Indian takeaway order online Nottingham',
-        'Indian food collection Nottingham',
-        'Indian food delivery Nottingham',
-        'Indian restaurant menu Nottingham',
-        'Indian family meal Nottingham',
-        'Indian party catering Nottingham',
-        'Indian office catering Nottingham',
+        'restaurant Lace Market Nottingham',
+        'restaurant Hockley Nottingham',
+        'restaurant Sneinton',
+        'restaurant Lenton',
+        'restaurant West Bridgford',
+        'restaurant Beeston',
+        'takeaway NG1',
+        'takeaway NG2',
+        'takeaway NG3',
+        'takeaway NG5',
+        'takeaway NG7',
     ];
 
     /*
     |--------------------------------------------------------------------------
     | Social media hashtags
     |--------------------------------------------------------------------------
-    | These are for social media content, not Google ranking metadata.
+    | For social media captions, not Google ranking metadata.
     */
 
     $hashtags = [
-        '#MadrasCafe',
+        '#JpingosFlameGrill',
+        '#FlameGrill',
         '#NottinghamFood',
         '#NottinghamFoodies',
-        '#NottinghamIndianFood',
-        '#IndianFood',
-        '#SouthIndianFood',
-        '#DosaLovers',
-        '#BiryaniLovers',
-        '#ChettinadFood',
-        '#KeralaFood',
-        '#TamilFood',
-        '#IndianTakeaway',
+        '#NottinghamRestaurant',
+        '#NottinghamSteakhouse',
+        '#SteakLovers',
+        '#SteakNight',
+        '#GrillMaster',
+        '#CharcoalGrill',
+        '#MixedGrill',
+        '#GourmetBurger',
+        '#BurgerLovers',
+        '#HalalFoodNottingham',
+        '#DesiFood',
+        '#ItalianFood',
+        '#PastaLovers',
+        '#DessertLovers',
+        '#BookATable',
         '#NottinghamTakeaway',
         '#NottinghamDelivery',
-        '#MasalaDosa',
-        '#ChickenBiryani',
-        '#IndianCuisine',
-        '#FreshlyCookedFood',
         '#EatLocalNottingham',
-        '#CurryLovers',
     ];
 
     /*
     |--------------------------------------------------------------------------
-    | Opening hours
+    | Opening hours (from Settings > opening_hours)
     |--------------------------------------------------------------------------
     */
 
@@ -302,6 +286,47 @@
 
     /*
     |--------------------------------------------------------------------------
+    | Actions: order online + book a table
+    |--------------------------------------------------------------------------
+    */
+
+    $actions = [[
+        '@type' => 'OrderAction',
+        'target' => [
+            '@type' => 'EntryPoint',
+            'urlTemplate' => $menuUrl,
+            'actionPlatform' => [
+                'https://schema.org/DesktopWebPlatform',
+                'https://schema.org/MobileWebPlatform',
+            ],
+        ],
+        'deliveryMethod' => [
+            'http://purl.org/goodrelations/v1#DeliveryModePickUp',
+            'http://purl.org/goodrelations/v1#DeliveryModeOwnFleet',
+        ],
+    ]];
+
+    if ($bookingUrl) {
+        $actions[] = [
+            '@type' => 'ReserveAction',
+            'target' => [
+                '@type' => 'EntryPoint',
+                'urlTemplate' => $bookingUrl,
+                'inLanguage' => 'en-GB',
+                'actionPlatform' => [
+                    'https://schema.org/DesktopWebPlatform',
+                    'https://schema.org/MobileWebPlatform',
+                ],
+            ],
+            'result' => [
+                '@type' => 'FoodEstablishmentReservation',
+                'name' => 'Book a table at ' . $brand,
+            ],
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | Restaurant structured data
     |--------------------------------------------------------------------------
     */
@@ -316,6 +341,8 @@
 
         'name' => $brand,
 
+        'alternateName' => ['Jpingos Flame Grill', 'Jpingos'],
+
         'description' => $defaultDesc,
 
         'url' => $homeUrl,
@@ -324,7 +351,7 @@
 
         'logo' => $logoUrl,
 
-        'telephone' => $s->phone ?? null,
+        'telephone' => $s->phone ?? '0115 933 8412',
 
         'email' => $s->email ?? null,
 
@@ -336,13 +363,14 @@
 
         'hasMenu' => $menuUrl,
 
-        'acceptsReservations' => true,
+        'acceptsReservations' => $bookingUrl ?: false,
 
         'address' => [
             '@type' => 'PostalAddress',
-            'streetAddress' => $s->address ?? null,
+            'streetAddress' => $s->address ?? '5 Poplar Street',
             'addressLocality' => $city,
             'addressRegion' => 'Nottinghamshire',
+            'postalCode' => 'NG1 1GP',
             'addressCountry' => 'GB',
         ],
 
@@ -358,17 +386,7 @@
 
         'sameAs' => $sameAs ?: null,
 
-        'potentialAction' => [
-            '@type' => 'OrderAction',
-            'target' => [
-                '@type' => 'EntryPoint',
-                'urlTemplate' => $menuUrl,
-                'actionPlatform' => [
-                    'https://schema.org/DesktopWebPlatform',
-                    'https://schema.org/MobileWebPlatform',
-                ],
-            ],
-        ],
+        'potentialAction' => $actions,
 
     ], fn ($value) => $value !== null && $value !== '');
 
@@ -382,43 +400,43 @@
     $faqs = [
 
         [
-            'q' => 'Where can I find Madras Cafe in Nottingham?',
-            'a' => 'You can find our restaurant address and contact details on the Madras Cafe website.',
+            'q' => "Where is Jpingo's Flame Grill in Nottingham?",
+            'a' => "Jpingo's Flame Grill is at 5 Poplar Street, Nottingham NG1 1GP. You can find our opening hours and contact details on our website.",
         ],
 
         [
-            'q' => 'What type of food does Madras Cafe serve?',
-            'a' => 'Madras Cafe focuses on Indian cuisine, including South Indian food and the dishes available on our current menu.',
+            'q' => "What food does Jpingo's Flame Grill serve?",
+            'a' => "We are a steakhouse and grill serving flame-grilled steaks and grills, gourmet burgers, desi dishes, Italian dishes and desserts. See our online menu for everything currently available.",
         ],
 
         [
-            'q' => 'Can I order Indian food online in Nottingham?',
-            'a' => 'Visit the Madras Cafe online menu to view the available dishes and ordering options.',
+            'q' => "Can I book a table at Jpingo's Flame Grill?",
+            'a' => "Yes. You can book a table online in a few steps by choosing your party size, date and time. You will receive a confirmation email with a booking reference.",
         ],
 
         [
-            'q' => 'What is dosa?',
-            'a' => 'Dosa is a traditional South Indian crepe commonly made from fermented rice and lentil batter. It is served with accompaniments such as sambar and chutney.',
+            'q' => 'Can I change or cancel my table booking?',
+            'a' => 'Yes. Use the track link in your confirmation email, or enter your booking reference and email on our Track Reservation page, to change or cancel your booking online. Changes close shortly before your booking time, so please call us if it is very close.',
         ],
 
         [
-            'q' => 'What is the difference between South Indian and North Indian food?',
-            'a' => 'South Indian cuisine commonly features rice-based dishes, dosa, idli and sambar. North Indian cuisine commonly features breads, rich curries and tandoori dishes.',
+            'q' => 'Can I order food online in Nottingham?',
+            'a' => "Yes. Visit the Jpingo's Flame Grill online menu to order for delivery or collection.",
         ],
 
         [
-            'q' => 'Does Madras Cafe offer takeaway?',
-            'a' => 'Please check the online menu or contact Madras Cafe for current takeaway and collection availability.',
-        ],
-
-        [
-            'q' => 'Does Madras Cafe offer food delivery?',
+            'q' => "Does Jpingo's Flame Grill offer food delivery?",
             'a' => 'Check your postcode during online checkout to see whether delivery is available in your area.',
         ],
 
         [
-            'q' => 'Can I book a table at Madras Cafe?',
-            'a' => 'Please contact Madras Cafe directly or check the website for current table booking availability.',
+            'q' => "Does Jpingo's Flame Grill offer takeaway and collection?",
+            'a' => 'Please check the online menu or contact us for current takeaway and collection availability.',
+        ],
+
+        [
+            'q' => "Does Jpingo's Flame Grill do catering?",
+            'a' => 'Yes, we offer catering. Please contact us with your date, number of guests and requirements.',
         ],
 
     ];
@@ -464,7 +482,7 @@
 
 <link rel="alternate" hreflang="x-default" href="{{ $canonical }}">
 
-<meta name="theme-color" content="#6B1118">
+<meta name="theme-color" content="#A78360">
 
 {{-- ============================================================
      LOCAL SEO
@@ -492,7 +510,7 @@
 
 <meta property="og:image" content="{{ $ogImage }}">
 
-<meta property="og:image:alt" content="{{ $brand }} - Indian restaurant in {{ $city }}">
+<meta property="og:image:alt" content="{{ $brand }} - steakhouse and grill in {{ $city }}">
 
 {{-- ============================================================
      TWITTER / X

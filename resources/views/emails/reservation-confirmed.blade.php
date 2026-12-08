@@ -28,8 +28,12 @@
             @endif
           </table>
 
+          <p style="margin:24px 0 0;text-align:center;">
+            <a href="{{ $trackUrl }}" style="display:inline-block;background:#A78360;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 26px;border-radius:8px;">Track your booking</a>
+          </p>
+
           <p style="margin:22px 0 0;font-size:14px;line-height:1.5;color:#555;">
-            Need to change or cancel? Call us on <strong>{{ config('reservations.phone') }}</strong> and quote your reference.
+            Need to change or cancel? Use the button above, or call us on <strong>{{ config('reservations.phone') }}</strong>.
             Please arrive on time, as we can only hold your table for a short while.
           </p>
         </td></tr>

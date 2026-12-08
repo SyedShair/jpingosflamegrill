@@ -46,6 +46,7 @@ use App\Livewire\Reservations\Settings as ReservationSettings;
 // ---- PUBLIC (outside the auth group): customers book here ----
 Route::view('/book-a-table', 'storefront.book-a-table')->name('storefront.booking');
 
+Route::view('/track-reservation', 'storefront.track-reservation')->name('storefront.reservation.track');
 
 
 

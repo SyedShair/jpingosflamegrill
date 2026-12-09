@@ -1524,6 +1524,12 @@ li>a:hover{
 .hero-slider .swiper-pagination-bullet { background: #F6EFE4; opacity: .6; }
 .hero-slider .swiper-pagination-bullet-active { background: #D22027; opacity: 1; }
 
+
+/* Phones: keep the whole banner visible, sit the dots just under it */
+@media (max-width: 575.98px) {
+    .hero-slider .swiper-pagination { bottom: 6px !important; }
+}
+
 /* Very large screens: cap the height so it never fills more than the screen */
 @media (min-width: 1700px) {
     .hero-slider .hero-slide-bg { max-height: 92vh; }

@@ -1455,6 +1455,79 @@ li>a:hover{
 
 /* Product cards laid out as a list on wide screens keep the same centring */
 .product .content .shop-list-btn > * { flex: 0 0 auto; }
+
+/* =========================================
+   JPINGO'S - HERO SLIDER (image shows in full, full width)
+   Banners are 1884 x 835. Each slide takes that exact shape,
+   so nothing is cropped at any screen width. Load after your theme CSS.
+========================================= */
+
+.section:has(> .hero-slider) { padding: 0 !important; margin: 0 !important; }
+
+.hero-slider {
+    width: 100%;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #0B0C0D;
+}
+
+.hero-slider .swiper-container,
+.hero-slider .swiper-wrapper {
+    width: 100%;
+    height: auto !important;
+}
+
+/* The slide is exactly as tall as the banner at its width */
+.hero-slider .hero-slide-item {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    padding: 0 !important;
+    background: #0B0C0D !important;
+}
+
+.hero-slider .hero-slide-bg {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1884 / 835;
+    overflow: hidden;
+    background: #0B0C0D !important;
+}
+
+.hero-slider .hero-slide-bg img {
+    position: static !important;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    object-fit: cover;            /* exact ratio = full image, no crop */
+    object-position: center;
+}
+
+/* Arrows: sit on the image, tidy theme colours */
+.hero-slider .main-slider-nav {
+    z-index: 5;
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    background: rgba(17, 19, 21, .55) !important;
+    color: #F6EFE4 !important;
+    align-items: center; justify-content: center;
+    transition: background .2s ease, transform .2s ease;
+}
+.hero-slider .main-slider-nav:hover { background: #D22027 !important; transform: scale(1.06); }
+
+/* Phone dots */
+.hero-slider .swiper-pagination { bottom: 8px !important; }
+.hero-slider .swiper-pagination-bullet { background: #F6EFE4; opacity: .6; }
+.hero-slider .swiper-pagination-bullet-active { background: #D22027; opacity: 1; }
+
+/* Very large screens: cap the height so it never fills more than the screen */
+@media (min-width: 1700px) {
+    .hero-slider .hero-slide-bg { max-height: 92vh; }
+}
  </style>
      <link rel="stylesheet" href="{{ asset('storefront/assets/css/style.css') }}?v={{ filemtime(public_path('storefront/assets/css/style.css')) }}">
 

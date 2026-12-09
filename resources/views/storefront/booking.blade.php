@@ -144,30 +144,56 @@
         }
         .bw-error.show { display: block; }
 
-        /* ---------- Party size stepper ---------- */
-        .bw-stepper {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 28px;
-            padding: 20px 0 10px;
+        /* ---------- Party size: seat picker (10 at a time) ---------- */
+        .bw-seat-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 12px;
+            padding: 18px 0 6px;
         }
-        .bw-stepper button {
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
+        .bw-seat {
+            aspect-ratio: 1 / 1;
+            border-radius: 14px;
             border: 1px solid var(--line);
             background: #fff;
-            font-size: 20px;
-            color: var(--wine);
+            color: var(--ink);
+            font-family: 'Playfair Display', serif;
+            font-size: 22px;
+            font-weight: 800;
             cursor: pointer;
-            transition: background .15s ease, border-color .15s ease;
+            transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease, box-shadow .15s ease;
         }
-        .bw-stepper button:hover:not(:disabled) { background: #FAF3F4; border-color: var(--wine); }
-        .bw-stepper button:disabled { opacity: .35; cursor: not-allowed; }
-        .bw-stepper-value { min-width: 120px; text-align: center; }
-        .bw-stepper-value .n { display: block; font-family: 'Playfair Display', serif; font-size: 44px; font-weight: 800; line-height: 1; }
-        .bw-stepper-value .label { display: block; font-size: 13px; color: var(--muted); margin-top: 6px; }
+        .bw-seat:hover { border-color: var(--wine); background: #FAF3F4; transform: translateY(-2px); }
+        .bw-seat:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(108, 34, 51, .25); }
+        .bw-seat.is-selected {
+            background: var(--wine);
+            border-color: var(--wine);
+            color: #fff;
+            box-shadow: 0 10px 22px -10px rgba(87, 26, 40, .7);
+            transform: translateY(-2px);
+        }
+        .bw-seat.is-new { animation: bw-seat-in .35s ease both; animation-delay: calc(var(--i, 0) * 30ms); }
+        @keyframes bw-seat-in {
+            from { opacity: 0; transform: translateY(10px) scale(.9); }
+            to   { opacity: 1; transform: none; }
+        }
+        .bw-seat-more {
+            display: block;
+            margin: 14px auto 0;
+            background: none;
+            border: 1px dashed var(--wine);
+            color: var(--wine);
+            border-radius: 999px;
+            padding: 10px 22px;
+            font-size: 14px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background .15s ease, color .15s ease;
+        }
+        .bw-seat-more:hover { background: var(--wine); color: #fff; }
+        .bw-seat-picked { text-align: center; margin-top: 18px; font-size: 14px; color: var(--muted); }
+        .bw-seat-picked strong { color: var(--wine); font-family: 'Playfair Display', serif; font-size: 22px; }
         .bw-party-hint { text-align: center; font-size: 13px; color: var(--muted); margin-top: 4px; }
         .bw-hours-hint { font-size: 13px; color: var(--muted); margin: -14px 0 22px; }
         .bw-hours-hint.is-closed { color: var(--error); font-weight: 600; }
@@ -281,6 +307,8 @@
             .bw-header h1 { font-size: 26px; }
             .bw-body { padding: 22px 24px 30px; }
             .bw-row { flex-direction: column; gap: 0; }
+            .bw-seat-grid { gap: 8px; }
+            .bw-seat { font-size: 19px; border-radius: 12px; }
         }
     </style>
 </head>
@@ -374,14 +402,9 @@
             <div class="bw-screen" data-screen="step-2">
                 <label class="bw-label" style="text-align:center; display:block;">How many guests?</label>
 
-                <div class="bw-stepper">
-                    <button type="button" id="bw-party-minus" aria-label="Decrease">–</button>
-                    <div class="bw-stepper-value">
-                        <span class="n" id="bw-party-number">2</span>
-                        <span class="label" id="bw-party-label">guests</span>
-                    </div>
-                    <button type="button" id="bw-party-plus" aria-label="Increase">+</button>
-                </div>
+                <div class="bw-seat-grid" id="bw-seat-grid" role="radiogroup" aria-label="Number of guests"></div>
+                <button type="button" class="bw-seat-more" id="bw-seat-more">Show more seats</button>
+                <p class="bw-seat-picked">Selected: <strong id="bw-party-number">2</strong> <span id="bw-party-label">guests</span></p>
                 <p class="bw-party-hint" id="bw-party-hint"></p>
 
                 <div class="bw-actions" style="margin-top:28px;">
@@ -463,6 +486,8 @@
     let selectedEventName = '';
     let partyMin = 1, partyMax = 20;
     let partyValue = 2;
+    const SEAT_PAGE = 10;          // seats revealed per "Show more"
+    let seatsShown = SEAT_PAGE;
 
     // Opening hours, keyed by weekday (0=Sun…6=Sat) — same source the admin
     // "Opening Hours" page writes to. See BookingController@index.
@@ -528,6 +553,7 @@
         partyMin = parseInt($el.data('min'), 10) || 1;
         partyMax = parseInt($el.data('max'), 10) || 20;
         partyValue = Math.min(Math.max(2, partyMin), partyMax);
+        seatsShown = SEAT_PAGE;
 
         const $dateInput = $('#bw-date');
         if (selectedEventSlug) {
@@ -588,16 +614,42 @@
         return ok;
     }
 
-    /* ---- Step 2: party size stepper ---- */
-    function renderPartyStepper() {
+    /* ---- Step 2: seat picker — 10 seats at a time, "Show more" reveals the next 10 ---- */
+    function renderPartyStepper(newFrom) {
+        // Always keep the selected number visible (e.g. a default of 12 for a big event)
+        const needed = Math.ceil((partyValue - partyMin + 1) / SEAT_PAGE) * SEAT_PAGE;
+        if (seatsShown < needed) seatsShown = needed;
+
+        const last = Math.min(partyMin + seatsShown - 1, partyMax);
+        let html = '';
+        for (let n = partyMin; n <= last; n++) {
+            const isNew = newFrom && n >= newFrom;
+            html += `<button type="button" role="radio" aria-checked="${n === partyValue}"
+                        class="bw-seat${n === partyValue ? ' is-selected' : ''}${isNew ? ' is-new' : ''}"
+                        ${isNew ? `style="--i:${n - newFrom}"` : ''} data-seat="${n}">${n}</button>`;
+        }
+        $('#bw-seat-grid').html(html);
+
+        const remaining = partyMax - last;
+        $('#bw-seat-more')
+            .toggle(remaining > 0)
+            .text('Show ' + Math.min(SEAT_PAGE, remaining) + ' more seats');
+
         $('#bw-party-number').text(partyValue);
         $('#bw-party-label').text(partyValue === 1 ? 'guest' : 'guests');
         $('#bw-party-hint').text(`Between ${partyMin} and ${partyMax} guests`);
-        $('#bw-party-minus').prop('disabled', partyValue <= partyMin);
-        $('#bw-party-plus').prop('disabled', partyValue >= partyMax);
     }
-    $('#bw-party-minus').on('click', function () { if (partyValue > partyMin) { partyValue--; renderPartyStepper(); } });
-    $('#bw-party-plus').on('click', function () { if (partyValue < partyMax) { partyValue++; renderPartyStepper(); } });
+
+    $(document).on('click', '.bw-seat', function () {
+        partyValue = parseInt($(this).data('seat'), 10);
+        renderPartyStepper();
+    });
+
+    $('#bw-seat-more').on('click', function () {
+        const firstNew = Math.min(partyMin + seatsShown, partyMax);
+        seatsShown += SEAT_PAGE;
+        renderPartyStepper(firstNew);
+    });
 
     /* ---- Step 3: submit ---- */
     $('#bw-submit').on('click', function () {

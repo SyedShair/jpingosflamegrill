@@ -1350,6 +1350,111 @@ li>a:hover{
     background: #F8F3EC;
     color: #6B1118 !important;
 }
+
+/* =========================================
+   JPINGO'S - ADD TO CART (.js-add-to-cart)
+   Colour only. Load after Bootstrap and your theme CSS.
+========================================= */
+
+.btn.js-add-to-cart.jp-cart-btn {
+    --bs-btn-color: #FFFFFF;
+    --bs-btn-bg: #D22027;
+    --bs-btn-border-color: #D22027;
+    --bs-btn-hover-color: #FFFFFF;
+    --bs-btn-hover-bg: #A9181E;
+    --bs-btn-hover-border-color: #A9181E;
+    --bs-btn-active-color: #FFFFFF;
+    --bs-btn-active-bg: #A9181E;
+    --bs-btn-active-border-color: #A9181E;
+    --bs-btn-focus-shadow-rgb: 210, 32, 39;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF !important;
+    background-color: #D22027 !important;
+    border-color: #D22027 !important;
+    font-weight: 600;
+    transition: background-color .2s ease, border-color .2s ease,
+                transform .2s ease, box-shadow .2s ease;
+}
+
+.btn.js-add-to-cart.jp-cart-btn i {
+    color: inherit !important;
+    transition: transform .25s ease;
+}
+
+.btn.js-add-to-cart.jp-cart-btn:hover,
+.btn.js-add-to-cart.jp-cart-btn:focus,
+.btn.js-add-to-cart.jp-cart-btn:active {
+    color: #FFFFFF !important;
+    background-color: #A9181E !important;
+    border-color: #A9181E !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(210, 32, 39, .35);
+}
+
+.btn.js-add-to-cart.jp-cart-btn:hover i {
+    transform: translateX(2px) rotate(-8deg);
+}
+
+.btn.js-add-to-cart.jp-cart-btn:active {
+    transform: translateY(0);
+    box-shadow: none;
+}
+
+.btn.js-add-to-cart.jp-cart-btn:focus-visible {
+    outline: 3px solid rgba(242, 163, 58, .6);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+/* Disabled / loading while the request runs */
+.btn.js-add-to-cart.jp-cart-btn:disabled,
+.btn.js-add-to-cart.jp-cart-btn.disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* Optional: add the "added" class from your JS after a successful add */
+.btn.js-add-to-cart.jp-cart-btn.added {
+    background-color: #2FB171 !important;
+    border-color: #2FB171 !important;
+    box-shadow: none;
+}
+
+/* Optional: full width inside product cards, add class "w-100" in Blade */
+.btn.js-add-to-cart.jp-cart-btn.w-100 {
+    display: flex;
+}
+
+/* =========================================
+   CENTRE THE BUTTON IN PRODUCT CARDS
+   The theme's .shop-list-btn wrapper is left-aligned,
+   so the inline-flex button sat at the left edge.
+========================================= */
+.product .content .shop-list-btn,
+.shop_wrapper .product .shop-list-btn {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center;
+    width: 100%;
+    margin: 14px 0 0 !important;
+    padding: 0 !important;
+    text-align: center !important;
+    float: none !important;
+    position: static !important;
+}
+
+.product .content .shop-list-btn .btn.js-add-to-cart.jp-cart-btn {
+    margin: 0 auto !important;
+    float: none !important;
+}
+
+/* Product cards laid out as a list on wide screens keep the same centring */
+.product .content .shop-list-btn > * { flex: 0 0 auto; }
  </style>
      <link rel="stylesheet" href="{{ asset('storefront/assets/css/style.css') }}?v={{ filemtime(public_path('storefront/assets/css/style.css')) }}">
 

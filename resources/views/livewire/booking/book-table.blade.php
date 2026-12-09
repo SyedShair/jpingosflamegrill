@@ -1,4 +1,21 @@
 <div class="section section-margin rb">
+  <style>
+    /* "Show more" for the party-size tiles (10 at a time) */
+    .rb-more-wrap { grid-column: 1 / -1; display: flex; justify-content: center; padding-top: 4px; }
+    .rb-more {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: transparent; color: var(--rb-accent, #A9825F);
+      border: 1.5px dashed var(--rb-accent, #A9825F); border-radius: 999px;
+      padding: 10px 24px; font-size: 14px; font-weight: 700; cursor: pointer;
+      transition: background .15s ease, color .15s ease;
+    }
+    .rb-more i { font-style: normal; transition: transform .2s ease; }
+    .rb-more:hover { background: var(--rb-accent, #A9825F); color: #fff; }
+    .rb-more:hover i { transform: translateY(2px); }
+    .rb-sizes .rb-size { animation: rb-size-in .3s ease both; }
+    @keyframes rb-size-in { from { opacity: 0; transform: translateY(8px) scale(.95); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .rb-sizes .rb-size { animation: none; } }
+  </style>
   <div class="container">
     <div class="row">
 
@@ -56,11 +73,21 @@
                 @if (empty($this->partySizes))
                   <p class="rb-alert">Online booking isn't available right now. Please call us on {{ config('reservations.phone') }}.</p>
                 @else
-                  <div class="rb-sizes">
+                  @php
+                    // Show 10 sizes at a time. If a size further along is already
+                    // chosen (coming back to this step), open enough pages to show it.
+                    $sizeKeys    = array_keys($this->partySizes);
+                    $sizeTotal   = count($sizeKeys);
+                    $selectedPos = $partySize ? (array_search($partySize, $sizeKeys) ?: 0) + 1 : 1;
+                    $sizeStart   = max(10, (int) ceil($selectedPos / 10) * 10);
+                  @endphp
+
+                  <div class="rb-sizes" x-data="{ shown: {{ $sizeStart }}, total: {{ $sizeTotal }}, page: 10 }">
                     @foreach ($this->partySizes as $size => $available)
                       <button type="button"
                               wire:key="size-{{ $size }}"
                               wire:click="selectPartySize({{ $size }})"
+                              x-show="{{ $loop->iteration }} <= shown"
                               class="rb-size {{ $partySize === $size ? 'is-selected' : '' }}"
                               @disabled(! $available)>
                         <strong>{{ $size }}</strong>
@@ -70,6 +97,15 @@
                         @endunless
                       </button>
                     @endforeach
+
+                    @if ($sizeTotal > 10)
+                      <div class="rb-more-wrap" x-show="shown < total">
+                        <button type="button" class="rb-more" x-on:click="shown = Math.min(shown + page, total)">
+                          <span x-text="'Show ' + Math.min(page, total - shown) + ' more'">Show 10 more</span>
+                          <i aria-hidden="true">&#8595;</i>
+                        </button>
+                      </div>
+                    @endif
                   </div>
                   <p class="rb-muted mb-0">Parties of more than {{ $this->maxSeats }}? Please call us on {{ config('reservations.phone') }}.</p>
                 @endif

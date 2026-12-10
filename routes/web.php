@@ -42,7 +42,8 @@ use App\Livewire\ContactMessages\Manager as ContactMessagesManager;
 use App\Http\Controllers\PendingOrdersController;
 use App\Livewire\Reservations\Manager as ReservationManager;
 use App\Livewire\Reservations\Settings as ReservationSettings;
-
+use App\Http\Controllers\Storefront\CardPaymentController;
+use App\Http\Controllers\DojoWebhookController;
 // ---- PUBLIC (outside the auth group): customers book here ----
 Route::view('/book-a-table', 'storefront.book-a-table')->name('storefront.booking');
 
@@ -108,6 +109,10 @@ Route::post('/cart/bundle', [CartController::class, 'storeBundle'])->name('store
 
 Route::post('/checkout', [OrderController::class, 'store'])->name('storefront.checkout.store');
 
+// Dojo card payments
+Route::post('/checkout/card/confirm', [CardPaymentController::class, 'confirm'])->name('storefront.checkout.card.confirm');
+Route::post('/checkout/card/cancel',  [CardPaymentController::class, 'cancel'])->name('storefront.checkout.card.cancel');
+Route::post('/webhooks/dojo', DojoWebhookController::class)->name('dojo.webhook');
 // Checkout "Apply" button for reward codes. Throttled: codes are random, but
 // there is no reason to let anyone hammer the endpoint.
 Route::post('/checkout/coupon', [CouponController::class, 'check'])

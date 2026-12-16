@@ -15,6 +15,9 @@ class Manager extends Component
 {
     use WithFileUploads;
 
+    /** Lists of dish ids the dish picker is allowed to fill / clear. */
+    private const PICKER_FIELDS = ['applyItemIds', 'buyItemIds', 'freeItemIds'];
+
     // --- UI state ---
     public bool $showForm = false;
     public ?int $editingId = null;
@@ -74,6 +77,10 @@ class Manager extends Component
     public array $freeItemIds = [];
     public array $bundleComponents = [];
 
+    // =====================================================================
+    //  RENDER
+    // =====================================================================
+
     public function render()
     {
         $deals = Deal::with('items.menuItem')->latest()->get()->groupBy(function ($deal) {
@@ -85,18 +92,47 @@ class Manager extends Component
             return 'Other';
         });
 
-        $menuItems = MenuItem::query()
-            ->when($this->itemSearch, fn ($q) => $q->where('name', 'like', '%'.$this->itemSearch.'%'))
-            ->orderBy('name')
-            ->limit(50)
-            ->get();
-
         return view('livewire.deals.manager', [
             'dealGroups' => $deals,
             'typeGroups' => Deal::typeGroups(),
-            'menuItems'  => $menuItems,
+            // EVERY dish (no 50 limit). While searching, dishes that are already
+            // chosen stay in the list so they never disappear from view.
+            'menuItems'  => $this->menuItemsQuery()->get(),
         ]);
     }
+
+    protected function menuItemsQuery()
+    {
+        $selected = $this->selectedItemIds();
+        $term = trim($this->itemSearch);
+
+        return MenuItem::query()
+            ->with('category')
+            ->when($term !== '', function ($q) use ($term, $selected) {
+                $q->where(function ($w) use ($term, $selected) {
+                    $w->where('name', 'like', '%'.$term.'%')
+                      ->orWhereIn('id', $selected);
+                });
+            })
+            ->orderBy('name');
+    }
+
+    /** Every dish id currently chosen anywhere in the form. */
+    protected function selectedItemIds(): array
+    {
+        $ids = array_merge(
+            $this->applyItemIds,
+            $this->buyItemIds,
+            $this->freeItemIds,
+            array_column($this->bundleComponents, 'menu_item_id'),
+        );
+
+        return array_values(array_unique(array_map('intval', array_filter($ids))));
+    }
+
+    // =====================================================================
+    //  OPEN / EDIT / TYPE CHANGE
+    // =====================================================================
 
     public function openCreate(?string $type = null): void
     {
@@ -104,12 +140,16 @@ class Manager extends Component
         if ($type) {
             $this->type = $type;
         }
+        $this->applyTypeDefaults();
         $this->showForm = true;
     }
 
     public function edit(int $id): void
     {
         $deal = Deal::with('items')->findOrFail($id);
+
+        $this->resetErrorBag();
+        $this->itemSearch = '';
 
         $this->editingId            = $deal->id;
         $this->type                 = $deal->type;
@@ -151,6 +191,77 @@ class Manager extends Component
         $this->showForm = true;
     }
 
+    /**
+     * Choosing a different deal type in the "New deal" form starts that type
+     * clean. Before, dishes and discounts typed for the OLD type stayed hidden
+     * in the form and were saved into the new deal.
+     * (The type cannot be changed while editing, so existing deals are never touched.)
+     */
+    public function updatedType(): void
+    {
+        if ($this->editingId) {
+            return;
+        }
+
+        $this->reset([
+            'discount_value', 'combo_price', 'min_spend', 'promo_code', 'usage_limit',
+            'starts_at_date', 'starts_at_time', 'ends_at_date', 'ends_at_time',
+            'recurring_days', 'daily_start_time', 'daily_end_time',
+            'applyItemIds', 'buyItemIds', 'freeItemIds', 'bundleComponents', 'itemSearch',
+        ]);
+
+        $this->applyTypeDefaults();
+    }
+
+    /** Sensible starting values for the chosen type. */
+    protected function applyTypeDefaults(): void
+    {
+        // Tiered spend only offers "fixed amount" / "free delivery" - starting on
+        // "percentage" left the dropdown blank.
+        $this->discount_type = $this->type === 'tiered_spend' ? 'fixed_amount' : 'percentage';
+        $this->buy_quantity = 1;
+        $this->get_quantity = 1;
+        $this->get_discount_percent = 100;
+
+        // A bundle needs at least two dishes: start with two empty rows.
+        if (in_array($this->type, ['combo', 'bundle'], true) && count($this->bundleComponents) < 2) {
+            while (count($this->bundleComponents) < 2) {
+                $this->addBundleComponent();
+            }
+        }
+
+        $this->resetErrorBag();
+    }
+
+    // =====================================================================
+    //  DISH PICKER HELPERS
+    // =====================================================================
+
+    /** "Select all" - every dish that matches the current search. */
+    public function selectAllShown(string $field): void
+    {
+        if (! in_array($field, self::PICKER_FIELDS, true)) {
+            return;
+        }
+
+        $term = trim($this->itemSearch);
+
+        $ids = MenuItem::query()
+            ->when($term !== '', fn ($q) => $q->where('name', 'like', '%'.$term.'%'))
+            ->pluck('id')
+            ->map(fn ($id) => (string) $id)
+            ->all();
+
+        $this->{$field} = array_values(array_unique(array_merge(array_map('strval', $this->{$field}), $ids)));
+    }
+
+    public function clearSelection(string $field): void
+    {
+        if (in_array($field, self::PICKER_FIELDS, true)) {
+            $this->{$field} = [];
+        }
+    }
+
     public function addBundleComponent(): void
     {
         $this->bundleComponents[] = ['menu_item_id' => null, 'quantity' => 1, 'override_price' => null];
@@ -162,26 +273,42 @@ class Manager extends Component
         $this->bundleComponents = array_values($this->bundleComponents);
     }
 
+    // =====================================================================
+    //  SAVE
+    // =====================================================================
+
     public function save(): void
     {
+        // Promo codes are shown in capitals - store them that way, so
+        // "welcome10" and "WELCOME10" can never be two different codes.
+        if ($this->type === 'promo_code' && $this->promo_code !== null) {
+            $this->promo_code = strtoupper(trim($this->promo_code));
+        }
+
         $this->validate(array_merge([
-            'name'  => 'required|string|max:150',
-            'type'  => 'required|in:'.implode(',', array_keys(array_merge(...array_values(Deal::typeGroups())))),
-            'photo' => 'nullable|image|max:2048',
+            'name'        => 'required|string|max:150',
+            'description' => 'nullable|string|max:500',
+            'type'        => 'required|in:'.implode(',', array_keys(array_merge(...array_values(Deal::typeGroups())))),
+            'photo'       => 'nullable|image|max:2048',
         ], $this->rulesForType()));
 
-        DB::transaction(function () {
-            $startsAt = $this->starts_at_date
-                ? Carbon::parse($this->starts_at_date.' '.($this->starts_at_time ?: '00:00'))
-                : null;
+        $startsAt = $this->starts_at_date
+            ? Carbon::parse($this->starts_at_date.' '.($this->starts_at_time ?: '00:00'))
+            : null;
 
-            $endsAt = $this->ends_at_date
-                ? Carbon::parse($this->ends_at_date.' '.($this->ends_at_time ?: '23:59'))
-                : null;
+        $endsAt = $this->ends_at_date
+            ? Carbon::parse($this->ends_at_date.' '.($this->ends_at_time ?: '23:59'))
+            : null;
 
+        if ($startsAt && $endsAt && $endsAt->lessThanOrEqualTo($startsAt)) {
+            $this->addError('ends_at_date', 'The deal must end after it starts.');
+            return;
+        }
+
+        DB::transaction(function () use ($startsAt, $endsAt) {
             $data = [
-                'name'                 => $this->name,
-                'description'          => $this->description,
+                'name'                 => trim($this->name),
+                'description'          => filled($this->description) ? trim($this->description) : null,
                 'type'                 => $this->type,
                 'discount_type'        => $this->discountTypeForCurrentDealType(),
                 'discount_value'       => $this->discount_value,
@@ -230,18 +357,18 @@ class Manager extends Component
 
     protected function syncItems(Deal $deal): void
     {
-        foreach ($this->applyItemIds as $itemId) {
+        foreach (array_unique($this->applyItemIds) as $itemId) {
             DealItem::create(['deal_id' => $deal->id, 'menu_item_id' => $itemId, 'role' => 'applies_to']);
         }
 
-        foreach ($this->buyItemIds as $itemId) {
+        foreach (array_unique($this->buyItemIds) as $itemId) {
             DealItem::create([
                 'deal_id' => $deal->id, 'menu_item_id' => $itemId, 'role' => 'buy',
                 'quantity' => $this->buy_quantity ?? 1,
             ]);
         }
 
-        foreach ($this->freeItemIds as $itemId) {
+        foreach (array_unique($this->freeItemIds) as $itemId) {
             DealItem::create([
                 'deal_id' => $deal->id, 'menu_item_id' => $itemId, 'role' => 'free',
                 'quantity' => $this->get_quantity ?? 1,
@@ -269,10 +396,15 @@ class Manager extends Component
         // server-side backstop matching the client-side pattern.
         $timeRule = 'nullable|date_format:H:i';
 
+        // A percentage can never be more than 100.
+        $discountValueRule = $this->discount_type === 'percentage'
+            ? 'required|numeric|min:0|max:100'
+            : 'required|numeric|min:0';
+
         return match ($this->type) {
             'flash_deal' => [
                 'discount_type'   => 'required|in:percentage,fixed_amount',
-                'discount_value'  => 'required|numeric|min:0',
+                'discount_value'  => $discountValueRule,
                 'applyItemIds'    => 'required|array|min:1',
                 'starts_at_date'  => 'nullable|date',
                 'starts_at_time'  => $timeRule,
@@ -281,8 +413,9 @@ class Manager extends Component
             ],
             'happy_hour', 'lunch_special' => [
                 'discount_type'     => 'required|in:percentage,fixed_amount',
-                'discount_value'    => 'required|numeric|min:0',
+                'discount_value'    => $discountValueRule,
                 'applyItemIds'      => 'required|array|min:1',
+                'recurring_days.*'  => 'integer|between:0,6',
                 'daily_start_time'  => 'required|date_format:H:i',
                 'daily_end_time'    => 'required|date_format:H:i|after:daily_start_time',
             ],
@@ -310,10 +443,53 @@ class Manager extends Component
             'promo_code' => [
                 'promo_code'      => 'required|string|max:50|unique:deals,promo_code,'.($this->editingId ?? 'NULL'),
                 'discount_type'   => 'required|in:percentage,fixed_amount',
-                'discount_value'  => 'required|numeric|min:0',
+                'discount_value'  => $discountValueRule,
+                'usage_limit'     => 'nullable|integer|min:1',
             ],
             default => [],
         };
+    }
+
+    /** Plain-English names and messages, so errors make sense to staff. */
+    protected function validationAttributes(): array
+    {
+        return [
+            'name'                            => 'deal name',
+            'discount_value'                  => 'discount',
+            'combo_price'                     => 'bundle price',
+            'min_spend'                       => 'minimum spend',
+            'buy_quantity'                    => 'buy quantity',
+            'get_quantity'                    => 'get quantity',
+            'get_discount_percent'            => 'get discount %',
+            'promo_code'                      => 'promo code',
+            'usage_limit'                     => 'usage limit',
+            'daily_start_time'                => 'daily start time',
+            'daily_end_time'                  => 'daily end time',
+            'starts_at_date'                  => 'start date',
+            'starts_at_time'                  => 'start time',
+            'ends_at_date'                    => 'end date',
+            'ends_at_time'                    => 'end time',
+            'bundleComponents.*.menu_item_id' => 'bundle dish',
+            'bundleComponents.*.quantity'     => 'bundle quantity',
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'applyItemIds.required'                   => 'Choose at least one dish for this deal.',
+            'applyItemIds.min'                        => 'Choose at least one dish for this deal.',
+            'buyItemIds.required'                     => 'Choose at least one dish the customer has to buy.',
+            'buyItemIds.min'                          => 'Choose at least one dish the customer has to buy.',
+            'freeItemIds.required'                    => 'Choose the free item.',
+            'freeItemIds.min'                         => 'Choose the free item.',
+            'bundleComponents.required'               => 'A bundle needs at least 2 dishes.',
+            'bundleComponents.min'                    => 'A bundle needs at least 2 dishes.',
+            'bundleComponents.*.menu_item_id.required' => 'Choose a dish in every bundle row, or remove the empty row.',
+            'bundleComponents.*.menu_item_id.exists'  => 'One of the bundle dishes no longer exists.',
+            'discount_value.max'                      => 'A percentage cannot be more than 100.',
+            'daily_end_time.after'                    => 'The end time must be later than the start time (24-hour clock).',
+        ];
     }
 
     protected function discountTypeForCurrentDealType(): string
@@ -325,6 +501,10 @@ class Manager extends Component
             default => $this->discount_type,
         };
     }
+
+    // =====================================================================
+    //  DELETE / TOGGLE / CANCEL
+    // =====================================================================
 
     public function delete(int $id): void
     {
@@ -353,7 +533,7 @@ class Manager extends Component
     {
         $this->reset([
             'editingId', 'name', 'description', 'usage_limit',
-            'photo', 'existingImage',
+            'photo', 'existingImage', 'itemSearch',
             'discount_value', 'combo_price', 'min_spend',
             'promo_code', 'recurring_days',
             'starts_at_date', 'starts_at_time', 'ends_at_date', 'ends_at_time',

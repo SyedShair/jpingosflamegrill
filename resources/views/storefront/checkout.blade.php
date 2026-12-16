@@ -2,6 +2,27 @@
     // Minimum order set in Admin > Settings. 0 = no minimum.
     $minimumOrder = (float) (\App\Models\Setting::current()->minimum_order ?? 0);
     $belowMinimum = $minimumOrder > 0 && round((float) $cartSubtotal, 2) < round($minimumOrder, 2);
+
+    // Company details shown on this page (defaults = Companies House record; see config/business.php).
+    $bizSettings = \App\Models\Setting::current();
+    $bizLegal    = config('business.legal_name', "Jpingo's Flame Grill Limited");
+    $bizTrading  = config('business.trading_name', "Jpingo's Flame Grill");
+    $bizNumber   = config('business.company_number', '13484768');
+    $bizIn       = config('business.registered_in', 'England and Wales');
+    $bizOffice   = config('business.registered_office', '18 Eton Grove, Nottingham, England, NG8 1FT');
+    // Apostrophes are written as a plain ' (not &#039;) so the name reads exactly as registered, even to simple page scanners.
+    $bizHtml     = fn ($v) => htmlspecialchars((string) $v, ENT_NOQUOTES, 'UTF-8');
+
+    // Official card-scheme logos, if you have put them in public/images/cards/ (same files the footer uses).
+    $bizCardLogos = [];
+    foreach (['visa' => 'Visa', 'mastercard' => 'Mastercard', 'amex' => 'American Express'] as $file => $label) {
+        foreach (['svg', 'png'] as $ext) {
+            if (file_exists(public_path("images/cards/{$file}.{$ext}"))) {
+                $bizCardLogos[] = ['src' => asset("images/cards/{$file}.{$ext}"), 'label' => $label];
+                break;
+            }
+        }
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -9,7 +30,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Checkout | {{ config('app.name', 'Restaurant') }}</title>
+    {{-- Safety nets so the checkout is always served securely (lock icon):
+         1) any http:// request is sent to https://   2) any http:// file the page asks for is upgraded to https:// --}}
+    <script>
+        if (location.protocol === 'http:' && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+            location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+        }
+    </script>
+    <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+    <title>Checkout | {{ $bizTrading }}</title>
     <link rel="shortcut icon" href="{{ asset('storefront/assets/images/favicon.ico') }}">
 
     <link rel="stylesheet" href="{{ asset('storefront/assets/css/vendor.min.css') }}">
@@ -1150,9 +1179,110 @@
             color: var(--muted);
             padding: 4px 8px 0;
         }
+
+        /* =========================================================
+           SECURE BAR + COMPANY DETAILS (payment-provider review)
+        ========================================================== */
+
+        .secure-bar {
+            background: #1A1A1A;
+            color: #fff;
+        }
+
+        .secure-bar .container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+        }
+
+        .secure-bar-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: #fff;
+            font-weight: 700;
+            font-size: 16px;
+            text-decoration: none;
+        }
+
+        .secure-bar-brand img { max-height: 34px; width: auto; }
+
+        .secure-bar-lock {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #9be3b6;
+            white-space: nowrap;
+        }
+
+        .checkout-page .checkout-legal {
+            margin-top: 22px;
+            font-size: 12.5px;
+            line-height: 1.7;
+            color: var(--muted);
+        }
+
+        .checkout-page .checkout-legal strong { color: var(--charcoal); }
+
+        .checkout-page .checkout-secure-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            font-size: 12.5px;
+            color: var(--muted);
+        }
+
+        .checkout-page .checkout-secure-line i { color: var(--green); }
+
+        .checkout-page .checkout-cards {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin: 16px 0 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .checkout-page .checkout-cards li {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 58px;
+            height: 38px;
+            padding: 5px 7px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+        }
+
+        .checkout-page .checkout-cards img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        @media (max-width: 575.98px) {
+            .secure-bar-brand { font-size: 14px; }
+            .secure-bar-lock { font-size: 12px; }
+        }
     </style>
 </head>
 <body>
+
+<div class="secure-bar">
+    <div class="container">
+        <a href="{{ url('/') }}" class="secure-bar-brand">
+            @if ($bizSettings->logo)
+                <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($bizSettings->logo) }}" alt="{!! $bizHtml($bizTrading) !!}">
+            @endif
+            <span>{!! $bizHtml($bizTrading) !!}</span>
+        </a>
+        <span class="secure-bar-lock"><i class="fa fa-lock"></i> Secure checkout</span>
+    </div>
+</div>
 
 <div class="section checkout-page">
     <div class="container">
@@ -1437,10 +1567,30 @@
                 </form>
 
                 <ul class="checkout-footer-policies">
-                    <li><a href="javascript:void(0)">Refund policy</a></li>
-                    <li><a href="javascript:void(0)">Privacy policy</a></li>
-                    <li><a href="javascript:void(0)">Terms of service</a></li>
+                    <li><a href="{{ url('/refund-policy') }}" target="_blank" rel="noopener">Refund policy</a></li>
+                    <li><a href="{{ url('/privacy-policy') }}" target="_blank" rel="noopener">Privacy policy</a></li>
+                    <li><a href="{{ url('/terms-and-conditions') }}" target="_blank" rel="noopener">Terms and conditions</a></li>
+                    <li><a href="{{ url('/contact') }}" target="_blank" rel="noopener">Contact us</a></li>
                 </ul>
+
+                <div class="checkout-secure-line">
+                    <i class="fa fa-lock"></i>
+                    <span>Card payments are processed securely by Dojo. We never see or store your card details.</span>
+                </div>
+
+                @if (count($bizCardLogos))
+                    <ul class="checkout-cards" aria-label="Accepted payment cards">
+                        @foreach ($bizCardLogos as $logo)
+                            <li title="{{ $logo['label'] }}"><img src="{{ $logo['src'] }}" alt="{{ $logo['label'] }}" loading="lazy"></li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                <p class="checkout-legal">
+                    <strong>{!! $bizHtml($bizLegal) !!}</strong>@if (strcasecmp($bizTrading, $bizLegal) !== 0), trading as {!! $bizHtml($bizTrading) !!}@endif.
+                    @if ($bizNumber) Registered in {{ $bizIn }}, company no. {{ $bizNumber }}. @endif
+                    @if ($bizOffice) Registered office: {{ $bizOffice }}. @endif
+                </p>
 
             </div>
 
@@ -1596,7 +1746,7 @@
         </div>
         <div class="bank-head-strip">
             <i class="fa fa-lock"></i>
-            <span>Paying {{ config('app.name', 'us') }} · <span id="bank-order"></span></span>
+            <span>Paying {!! $bizHtml($bizTrading) !!} · <span id="bank-order"></span></span>
         </div>
     </div>
 </div>

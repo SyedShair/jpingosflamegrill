@@ -5,19 +5,28 @@
 @push('styles')
 <style>
     .track-order-page {
-        --tp-green: #1a9c5c;
-        --tp-red: #b22b40;
-        --tp-charcoal: #1a1a1a;
-        --tp-muted: #6b7280;
-        --tp-line: #e5e5e5;
+        --tp-surface: #283033;
+        --tp-field: #1C2224;
+        --tp-border: #3A4549;
+        --tp-red: #D22027;
+        --tp-red-dark: #A9181E;
+        --tp-red-text: #EF4B52;
+        --tp-cream: #F6EFE4;
+        --tp-muted: #9BA7AB;
+        color: var(--tp-cream);
     }
 
+    .track-order-page h1, .track-order-page h2, .track-order-page h3,
+    .track-order-page h4, .track-order-page h5 { color: var(--tp-cream); }
+    .track-order-page .text-muted { color: var(--tp-muted) !important; }
+    .track-order-page strong { color: #fff; }
+
     .track-order-card {
-        background: #fff;
-        border: 1px solid var(--tp-line);
+        background: var(--tp-surface);
+        border: 1px solid var(--tp-border);
         border-radius: 14px;
         padding: 40px 36px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, .05);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
     }
 
     .track-order-card .track-icon {
@@ -25,8 +34,9 @@
         height: 56px;
         margin: 0 auto 16px;
         border-radius: 50%;
-        background: rgba(26, 156, 92, .1);
-        color: var(--tp-green);
+        background: rgba(210, 32, 39, .15);
+        color: var(--tp-red-text);
+        box-shadow: 0 0 0 6px rgba(210, 32, 39, .10);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -34,7 +44,9 @@
     }
 
     .track-order-card .single-input-item input {
-        border: 1px solid var(--tp-line);
+        background: var(--tp-field);
+        color: var(--tp-cream);
+        border: 1px solid var(--tp-border);
         border-radius: 8px;
         padding: 12px 16px;
         width: 100%;
@@ -42,13 +54,18 @@
         transition: border-color .2s ease, box-shadow .2s ease;
     }
 
+    .track-order-card .single-input-item input::placeholder { color: var(--tp-muted); opacity: 1; }
+
     .track-order-card .single-input-item input:focus {
         outline: none;
-        border-color: var(--tp-green);
-        box-shadow: 0 0 0 3px rgba(26, 156, 92, .12);
+        border-color: var(--tp-red);
+        box-shadow: 0 0 0 3px rgba(210, 32, 39, .22);
     }
 
     .track-order-card button[type="submit"] {
+        background: var(--tp-red) !important;
+        border: 1px solid var(--tp-red) !important;
+        color: #fff !important;
         border-radius: 8px !important;
         padding: 14px;
         font-weight: 700;
@@ -58,13 +75,37 @@
         transition: background .2s ease, transform .15s ease;
     }
 
-    .track-order-card button[type="submit"]:hover {
+    .track-order-card button[type="submit"]:hover:not(:disabled) {
+        background: var(--tp-red-dark) !important;
+        border-color: var(--tp-red-dark) !important;
         transform: translateY(-1px);
     }
 
+    .track-order-card button[type="submit"]:disabled { opacity: .7; }
+
     #track-order-error {
+        background: rgba(210, 32, 39, .14);
+        border: 1px solid rgba(210, 32, 39, .55);
+        border-left: 4px solid var(--tp-red);
+        color: #FFC2C5;
         border-radius: 8px;
         font-size: 14px;
+    }
+
+    /* The result block is loaded by AJAX; give its tables and links the same dark look. */
+    #track-order-result-wrapper { color: var(--tp-cream); }
+    #track-order-result-wrapper a { color: var(--tp-red-text); }
+    #track-order-result-wrapper .table {
+        --bs-table-bg: var(--tp-surface); --bs-table-color: var(--tp-cream);
+        --bs-table-border-color: var(--tp-border);
+        color: var(--tp-cream);
+    }
+    #track-order-result-wrapper .table > :not(caption) > * > * {
+        background: var(--tp-surface); color: var(--tp-cream); border-color: var(--tp-border);
+    }
+
+    @media (max-width: 575px) {
+        .track-order-card { padding: 28px 20px; }
     }
 </style>
 @endpush

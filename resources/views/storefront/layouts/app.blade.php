@@ -7,8 +7,16 @@
     @include('storefront.partials.seo-head')
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', config('app.name', 'Restaurant'))</title>
-    <link rel="shortcut icon" href="{{ asset('storefront/assets/images/favicon.ico') }}">
-
+{{-- Favicons --}}
+    <link rel="icon" href="{{ asset('storefront/assets/images/favicon.ico') }}" sizes="48x48">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('storefront/assets/images/favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="96x96" href="{{ asset('storefront/assets/images/favicon-96x96.png') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('storefront/assets/images/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('storefront/assets/images/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('storefront/assets/images/apple-touch-icon.png') }}">
+    <link rel="manifest" href="{{ asset('storefront/assets/images/site.webmanifest') }}">
+    <meta name="msapplication-config" content="{{ asset('storefront/assets/images/browserconfig.xml') }}">
+    <meta name="theme-color" content="#d12026">
     <link rel="stylesheet" href="{{ asset('storefront/assets/css/vendor.min.css') }}">
     <link rel="stylesheet" href="{{ asset('storefront/assets/css/plugins.min.css') }}">
 <style>

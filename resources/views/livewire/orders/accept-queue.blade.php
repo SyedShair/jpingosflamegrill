@@ -41,6 +41,108 @@
             window.open(url + '?format=a4', '_blank');
         },
 
+        /* ---------- 24-hour kiosk: screen stays on + full screen ---------- */
+        /* ---------- Auto reload every 4 minutes ---------- */
+        reloadMs: 4 * 60 * 1000,   /* change the 4 to reload more / less often */
+        reloadTimer: null,
+
+        canReload() {
+            if (this.wanted) return false;                       /* an order is waiting / the bell is ringing */
+            if (window.__jpPrintToast) return false;             /* a receipt is being printed */
+            if (document.querySelector('.adjust-item-line')) return false;   /* an order is open in Adjust mode */
+            const a = document.activeElement;
+            if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return false;      /* someone is typing */
+            return true;
+        },
+        scheduleReload(ms) {
+            clearTimeout(this.reloadTimer);
+            this.reloadTimer = setTimeout(() => {
+                if (!this.canReload()) { this.scheduleReload(15000); return; }   /* busy: try again in 15 s */
+                try { sessionStorage.setItem('jpKiosk', this.fullscreen ? '1' : '0'); } catch (e) {}
+                location.reload();
+            }, ms || this.reloadMs);
+        },
+
+        wakeState: 'off',       /* 'on' | 'off' | 'unsupported' */
+        wakeSentinel: null,
+        fullscreen: false,      /* kiosk mode: the board covers the whole screen */
+        usedFsApi: false,
+        ac: null,
+
+        init() {
+            this.ac = new AbortController();
+            const o = { signal: this.ac.signal };
+
+            this.requestWake();
+
+            /* after the 4-minute reload: put the board back into kiosk (full screen) look */
+            try {
+                if (sessionStorage.getItem('jpKiosk') === '1') { this.fullscreen = true; this.usedFsApi = false; }
+            } catch (e) {}
+            this.scheduleReload();
+
+            /* the browser drops the screen lock when the tab is hidden: take it back when it is shown again */
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') this.requestWake();
+            }, o);
+
+            /* Esc / browser exit from real full screen also leaves kiosk mode */
+            document.addEventListener('fullscreenchange', () => {
+                if (!document.fullscreenElement && this.usedFsApi && this.fullscreen) {
+                    this.fullscreen = false;
+                    this.usedFsApi = false;
+                }
+            }, o);
+
+            /* if the lock was refused (no tap yet / power saver), try again on the next tap */
+            document.addEventListener('pointerdown', () => {
+                if (this.wakeState === 'off') this.requestWake();
+            }, { signal: this.ac.signal, passive: true });
+        },
+
+        destroy() {
+            if (this.ac) this.ac.abort();
+            clearTimeout(this.reloadTimer);
+            if (this.wakeSentinel) { try { this.wakeSentinel.release(); } catch (e) {} }
+        },
+
+        async requestWake() {
+            if (!('wakeLock' in navigator)) { this.wakeState = 'unsupported'; return; }
+            if (this.wakeSentinel && !this.wakeSentinel.released) { this.wakeState = 'on'; return; }
+            try {
+                const s = await navigator.wakeLock.request('screen');
+                this.wakeSentinel = s;
+                this.wakeState = 'on';
+                s.addEventListener('release', () => {
+                    if (this.wakeSentinel === s) { this.wakeSentinel = null; this.wakeState = 'off'; }
+                });
+            } catch (e) {
+                this.wakeState = 'off';
+            }
+        },
+
+        toggleFullscreen() {
+            if (this.fullscreen) {
+                this.fullscreen = false;
+                this.usedFsApi = false;
+                if (document.fullscreenElement) {
+                    try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+                }
+                return;
+            }
+            this.fullscreen = true;
+            const el  = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) {
+                this.usedFsApi = true;
+                try {
+                    Promise.resolve(req.call(el)).catch(() => { this.usedFsApi = false; });
+                } catch (e) { this.usedFsApi = false; }
+            }
+            this.requestWake();
+            this.sync();   /* this tap also unlocks the order-bell sound */
+        },
+
         /* ---------- Uber-style looping order bell ---------- */
         wanted: false,      // server says: at least one live order needs action
         ringing: false,     // drives the shaking bell icon
@@ -77,6 +179,7 @@
         }
     }"
     x-on:orders-need-action.window="setRinging($event.detail.count > 0)"
+    x-on:keydown.escape.window="if (fullscreen && !usedFsApi) toggleFullscreen()"
 >
 
     {{-- Looping bell: plays while a live order is waiting, stops when none are --}}
@@ -152,6 +255,54 @@
             40%      { transform: rotate(-16deg); }
             60%      { transform: rotate(12deg); }
             80%      { transform: rotate(-8deg); }
+        }
+
+        /* Screen-on status + full screen buttons (24-hour kiosk use) */
+        .wake-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #1f1f1f;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            color: #9ca3af;
+            cursor: pointer;
+        }
+        .wake-chip i { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; display: inline-block; }
+        .wake-chip.is-on { color: #fff; }
+        .wake-chip.is-on i { background: #1a9c5c; box-shadow: 0 0 0 3px rgba(26,156,92,.25); }
+        .wake-chip.is-off i { background: #D22027; }
+
+        /* Kiosk mode: the order board covers the whole screen, above the admin menu and header */
+        .accept-queue-page.is-kiosk {
+            position: fixed !important;
+            inset: 0 !important;
+            margin: 0 !important;
+            width: 100vw !important;
+            max-width: none !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            z-index: 2500;
+            overflow: auto;
+            box-sizing: border-box;
+        }
+
+        .kiosk-exit {
+            position: fixed;
+            right: 14px;
+            bottom: 14px;
+            z-index: 3500;
+            background: rgba(31,31,31,.92);
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 999px;
+            padding: 10px 16px;
+            font-size: 13px;
+            font-weight: 800;
+            box-shadow: 0 6px 20px rgba(0,0,0,.45);
         }
 
         .mute-btn {
@@ -532,7 +683,7 @@
         $activeTotal = $pendingOrders->count() + $confirmedOrders->count() + $preparingOrders->count() + $readyOrders->count();
     @endphp
 
-    <div class="accept-queue-page">
+    <div class="accept-queue-page" :class="{ 'is-kiosk': fullscreen }">
 
         <div class="accept-queue-head">
             <h1>Orders ({{ $activeTotal }})</h1>
@@ -542,6 +693,18 @@
                 <span class="ring-bell" :class="{ 'is-ringing': ringing }">🔔</span>
                 <button type="button" class="mute-btn" x-on:click="toggleMute()"
                         x-text="muted ? '🔇 Bell off' : '🔔 Bell on'"></button>
+
+                {{-- Screen stays on (Wake Lock). Tap it to try again if it shows red. --}}
+                <span class="wake-chip" role="button" tabindex="0"
+                      :class="{ 'is-on': wakeState === 'on', 'is-off': wakeState === 'off' }"
+                      x-on:click="requestWake()"
+                      :title="wakeState === 'on' ? 'The screen will not go to sleep while this page is open' : (wakeState === 'unsupported' ? 'This browser cannot keep the screen on: set Windows power to Never sleep' : 'Screen may turn off. Tap to try again')">
+                    <i></i>
+                    <span x-text="wakeState === 'on' ? 'Screen stays on' : (wakeState === 'unsupported' ? 'Use Windows power settings' : 'Screen may sleep - tap')"></span>
+                </span>
+
+                <button type="button" class="mute-btn" x-on:click="toggleFullscreen()"
+                        x-text="fullscreen ? 'Exit full screen' : 'Full screen'"></button>
 
                 <label class="receipt-width">
                     Receipt width
@@ -580,6 +743,10 @@
         </div>
 
     </div>
+
+    <button type="button" class="kiosk-exit" x-show="fullscreen" x-cloak x-on:click="toggleFullscreen()">
+        &#10005; Exit full screen
+    </button>
 
     {{-- =========================================================
          ANIMATED TOAST NOTIFICATIONS (replaces alert()). Runs once;
@@ -818,6 +985,64 @@ if (!window.JpToast) (function (global) {
 
   ready(function () { boot(); api.replaceAlert(); });
 })(window);
+
+/* =========================================================
+   24-HOUR WATCHDOG. The 3-second Livewire poll above is also what keeps the
+   Laravel session alive (every request renews it), and "keep-alive" keeps it
+   running in a background tab. This script reacts when that poll fails:
+   - 419 / 401 (session or CSRF token expired): reload by itself instead of
+     showing the "page expired" box nobody is there to click
+   - no successful answer for 20 s (Wi-Fi / server down): red banner, and a
+     "Back online" toast when it recovers
+========================================================= */
+(function () {
+  if (window.__jpWatchdog || !window.Livewire || !Livewire.hook) return;
+  window.__jpWatchdog = true;
+
+  var lastOk = Date.now(), bar = null, reloading = false, hadBar = false;
+
+  function showBar(text, kind) {
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:4500;padding:12px 16px;text-align:center;' +
+        'font:700 14px Poppins,system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.4)';
+      document.body.appendChild(bar);
+    }
+    bar.style.background = kind === 'warn' ? '#D9A441' : '#D22027';
+    bar.style.color = kind === 'warn' ? '#1A1A1A' : '#fff';
+    bar.textContent = text;
+    hadBar = true;
+  }
+
+  function hideBar() {
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    bar = null;
+    if (hadBar && window.JpToast) window.JpToast.success('Connection restored', 'Back online');
+    hadBar = false;
+  }
+
+  Livewire.hook('request', function (ctx) {
+    ctx.succeed(function () { lastOk = Date.now(); if (bar) hideBar(); });
+
+    ctx.fail(function (f) {
+      var status = f && f.status;
+      if (status === 419 || status === 401) {
+        if (f.preventDefault) f.preventDefault();
+        if (reloading) return;
+        reloading = true;
+        showBar(status === 419 ? 'Session refreshed - reloading...' : 'Signed out - reloading to sign in...', 'warn');
+        setTimeout(function () { location.reload(); }, 1200);
+      }
+    });
+  });
+
+  setInterval(function () {
+    if (reloading || document.hidden) return;
+    if (Date.now() - lastOk > 20000) {
+      showBar('Connection lost - retrying. Check the Wi-Fi / internet. New orders may be delayed.', 'bad');
+    }
+  }, 5000);
+})();
 
     </script>
     @endscript

@@ -44,14 +44,21 @@ use App\Livewire\Reservations\Manager as ReservationManager;
 use App\Livewire\Reservations\Settings as ReservationSettings;
 use App\Http\Controllers\Storefront\CardPaymentController;
 use App\Http\Controllers\DojoWebhookController;
-// ---- PUBLIC (outside the auth group): customers book here ----
+use App\Http\Controllers\Storefront\LegalPageController;
+
+
+Route::get('/terms-and-conditions', [LegalPageController::class, 'show'])->defaults('page', 'terms')->name('legal.terms');
+Route::get('/privacy-policy',       [LegalPageController::class, 'show'])->defaults('page', 'privacy')->name('legal.privacy');
+Route::get('/refund-policy',        [LegalPageController::class, 'show'])->defaults('page', 'refund')->name('legal.refund');
+
 Route::view('/book-a-table', 'storefront.book-a-table')->name('storefront.booking');
 
 Route::view('/track-reservation', 'storefront.track-reservation')->name('storefront.reservation.track');
 
-
-
 /*
+// ---- PUBLIC (outside the auth group): customers book here ----
+
+
 |--------------------------------------------------------------------------
 | Storefront — TRACKED pages (real page views only)
 |--------------------------------------------------------------------------
@@ -74,7 +81,7 @@ use App\Http\Controllers\PrintAgentController;
              Route::post('{job}/done', [PrintAgentController::class, 'done']);
          });
 
-Route::middleware('track.visit')->group(function () {
+Route::middleware(['track.visit', \App\Http\Middleware\LogStorefrontSearch::class])->group(function () {
     Route::get('/', [HomeController::class, 'index'])->name('storefront.home');
 
     Route::get('/menu', [MenuController::class, 'index'])->name('storefront.menu.index');
@@ -189,18 +196,15 @@ Route::prefix('admin')->group(function () {
         Route::post('/login', [LoginController::class, 'store'])->name('login.store');
     });
 
-    // ---- INSIDE Route::middleware(['auth'])->group(function () { ... }) ----
-Route::get('/reservations', ReservationManager::class)
-    ->name('reservations.index');
-
-Route::get('/reservations/settings', ReservationSettings::class)
-    ->name('reservations.settings');
-
     // --- Authenticated routes ---
     Route::middleware('auth')->group(function () {
         Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+
+        // Table reservations (customer names + phone numbers: login required)
+        Route::get('/reservations', ReservationManager::class)->name('reservations.index');
+        Route::get('/reservations/settings', ReservationSettings::class)->name('reservations.settings');
 
         // NEW — visitors analytics (country / city / area)
         Route::get('/visitors', VisitorsDashboard::class)->name('visitors.index');
@@ -248,6 +252,8 @@ Route::get('/reservations/settings', ReservationSettings::class)
         Route::get('/orders/{order:id}/print', [OrderPrintController::class, 'show'])->name('orders.print');
 Route::post('/admin/orders/{order:id}/print-escpos', [OrderPrintController::class, 'escpos'])
     ->name('orders.print.escpos');
+        Route::get('/payments', \App\Livewire\Payments\Index::class)->name('payments.index');   // ADD
+
         // Slider section
         Route::resource('sliders', SliderController::class)->except(['show']);
         Route::patch('sliders/{slider}/toggle-active', [SliderController::class, 'toggleActive'])->name('sliders.toggle-active');

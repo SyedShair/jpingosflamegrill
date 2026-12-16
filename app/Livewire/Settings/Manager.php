@@ -29,6 +29,7 @@ class Manager extends Component
     public string $phone = '';
     public string $whatsapp = '';
     public string $instagram = '';
+    public string $tiktok = '';
     public string $facebook = '';
     public string $address = '';
     public string $mapUrl = '';
@@ -52,6 +53,7 @@ class Manager extends Component
             'phone'       => ['nullable', 'string', 'max:30'],
             'whatsapp'    => ['nullable', 'string', 'max:30'],
             'instagram'   => ['nullable', 'string', 'max:255'],
+            'tiktok'      => ['nullable', 'string', 'max:255'],
             'facebook'    => ['nullable', 'string', 'max:255'],
             'showDeliveryChecker' => ['boolean'],
             'minimumOrder' => ['nullable', 'numeric', 'min:0', 'max:10000'],
@@ -73,6 +75,7 @@ class Manager extends Component
         $this->phone      = $setting->phone ?? '';
         $this->whatsapp   = $setting->whatsapp ?? '';
         $this->instagram  = $setting->instagram ?? '';
+        $this->tiktok     = $setting->tiktok ?? '';
         $this->facebook   = $setting->facebook ?? '';
         $this->showDeliveryChecker = $setting->show_delivery_checker;
         $this->minimumOrder = $setting->minimum_order > 0 ? (string) $setting->minimum_order : '';
@@ -103,6 +106,7 @@ class Manager extends Component
             'phone'      => $this->phone ?: null,
             'whatsapp'   => $this->whatsapp ?: null,
             'instagram'  => $this->instagram ?: null,
+            'tiktok'     => $this->tiktok ?: null,
             'facebook'   => $this->facebook ?: null,
             'address' => $this->address ?: null,
             'map_url' => $this->mapUrl ?: null,

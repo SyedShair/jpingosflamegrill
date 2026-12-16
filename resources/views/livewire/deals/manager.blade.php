@@ -16,15 +16,23 @@
         </button>
       </div>
 
-      @forelse ($typeGroups as $groupName => $types)
-        <div class="card rounded-4 mb-4">
+      @php
+        // Deals whose type is not in Deal::typeGroups() would otherwise be invisible.
+        $groupsToShow = $typeGroups;
+        if (($dealGroups['Other'] ?? collect())->isNotEmpty()) {
+          $groupsToShow['Other'] = [];
+        }
+      @endphp
+
+      @foreach ($groupsToShow as $groupName => $types)
+        <div class="card rounded-4 mb-4" wire:key="group-{{ \Illuminate\Support\Str::slug($groupName) }}">
           <div class="card-body">
             <h6 class="fw-bold mb-3">{{ $groupName }}</h6>
 
             @php $groupDeals = $dealGroups[$groupName] ?? collect(); @endphp
 
             @forelse ($groupDeals as $deal)
-              <div class="d-flex align-items-center justify-content-between border rounded-3 p-3 mb-2">
+              <div class="d-flex align-items-center justify-content-between border rounded-3 p-3 mb-2" wire:key="deal-{{ $deal->id }}">
                 <div class="d-flex align-items-center gap-3">
                   <img src="{{ $deal->image_url }}" alt="{{ $deal->name }}"
                     class="rounded-3" style="width:64px;height:48px;object-fit:cover;">
@@ -73,6 +81,17 @@
           <div class="card-body">
             <h6 class="fw-bold mb-3">{{ $editingId ? 'Edit Deal' : 'New Deal' }}</h6>
 
+            @if ($errors->any())
+              <div class="alert alert-danger py-2 small">
+                <strong>Please fix the following:</strong>
+                <ul class="mb-0 ps-3">
+                  @foreach ($errors->all() as $message)
+                    <li>{{ $message }}</li>
+                  @endforeach
+                </ul>
+              </div>
+            @endif
+
             <div class="mb-3">
               <label class="form-label">Deal Type</label>
               <select wire:model.live="type" class="form-select" {{ $editingId ? 'disabled' : '' }}>
@@ -98,7 +117,8 @@
 
             <div class="mb-3">
               <label class="form-label">Description <span class="text-muted">(optional, shown to customers)</span></label>
-              <textarea wire:model="description" rows="2" class="form-control"></textarea>
+              <textarea wire:model="description" rows="2" class="form-control @error('description') is-invalid @enderror"></textarea>
+              @error('description') <div class="invalid-feedback">{{ $message }}</div> @enderror
             </div>
 
             <div class="mb-3">
@@ -136,13 +156,13 @@
               <div class="row g-3 mb-3">
                 <div class="col-6">
                   <label class="form-label">Discount Type</label>
-                  <select wire:model="discount_type" class="form-select">
+                  <select wire:model.live="discount_type" class="form-select">
                     <option value="percentage">Percentage Off</option>
                     <option value="fixed_amount">Fixed Amount Off</option>
                   </select>
                 </div>
                 <div class="col-6">
-                  <label class="form-label">{{ $discount_type === 'percentage' ? 'Percent Off (%)' : 'Amount Off ($)' }}</label>
+                  <label class="form-label">{{ $discount_type === 'percentage' ? 'Percent Off (%)' : 'Amount Off (£)' }}</label>
                   <input type="number" step="0.01" wire:model="discount_value"
                     class="form-control @error('discount_value') is-invalid @enderror">
                   @error('discount_value') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -150,15 +170,15 @@
               </div>
 
               <div class="mb-3">
-                <label class="form-label">Applies To Dishes</label>
-                <input type="text" wire:model.live.debounce.300ms="itemSearch" class="form-control mb-2" placeholder="Search dishes...">
-                <select wire:model="applyItemIds" multiple class="form-select @error('applyItemIds') is-invalid @enderror" size="5">
-                  @foreach ($menuItems as $mi)
-                    <option value="{{ $mi->id }}">{{ $mi->name }} (${{ number_format($mi->price, 2) }})</option>
-                  @endforeach
-                </select>
-                @error('applyItemIds') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                <p class="form-text mb-0">Ctrl/Cmd-click to select multiple.</p>
+                @include('livewire.deals._dish-picker', [
+                  'field'    => 'applyItemIds',
+                  'selected' => $applyItemIds,
+                  'label'    => 'Applies To Dishes',
+                  'items'    => $menuItems,
+                  'error'    => $errors->has('applyItemIds'),
+                  'hint'     => 'tick every dish this deal covers',
+                ])
+                @error('applyItemIds') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
               </div>
 
               @if ($type === 'happy_hour' || $type === 'lunch_special')
@@ -237,7 +257,7 @@
             @if ($type === 'tiered_spend')
               <div class="row g-3 mb-3">
                 <div class="col-12">
-                  <label class="form-label">Minimum Spend ($)</label>
+                  <label class="form-label">Minimum Spend (£)</label>
                   <input type="number" step="0.01" wire:model="min_spend"
                     class="form-control @error('min_spend') is-invalid @enderror">
                   @error('min_spend') <div class="invalid-feedback">{{ $message }}</div> @enderror
@@ -251,8 +271,10 @@
                 </div>
                 @if ($discount_type === 'fixed_amount')
                   <div class="col-6">
-                    <label class="form-label">Amount Off ($)</label>
-                    <input type="number" step="0.01" wire:model="discount_value" class="form-control">
+                    <label class="form-label">Amount Off (£)</label>
+                    <input type="number" step="0.01" wire:model="discount_value"
+                      class="form-control @error('discount_value') is-invalid @enderror">
+                    @error('discount_value') <div class="invalid-feedback">{{ $message }}</div> @enderror
                   </div>
                 @endif
               </div>
@@ -261,37 +283,39 @@
             {{-- === BOGO === --}}
             @if ($type === 'bogo')
               <div class="mb-3">
-                <label class="form-label">"Buy" Dish(es)</label>
-                <input type="text" wire:model.live.debounce.300ms="itemSearch" class="form-control mb-2" placeholder="Search dishes...">
-                <select wire:model="buyItemIds" multiple class="form-select @error('buyItemIds') is-invalid @enderror" size="4">
-                  @foreach ($menuItems as $mi)
-                    <option value="{{ $mi->id }}">{{ $mi->name }}</option>
-                  @endforeach
-                </select>
-                @error('buyItemIds') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                @include('livewire.deals._dish-picker', [
+                  'field'    => 'buyItemIds',
+                  'selected' => $buyItemIds,
+                  'label'    => '"Buy" dish(es)',
+                  'items'    => $menuItems,
+                  'error'    => $errors->has('buyItemIds'),
+                  'hint'     => 'what the customer has to buy',
+                ])
+                @error('buyItemIds') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
               </div>
 
               <div class="mb-3">
-                <label class="form-label">"Get" Dish(es) <span class="text-muted">(leave blank to mean "same item")</span></label>
-                <select wire:model="freeItemIds" multiple class="form-select" size="4">
-                  @foreach ($menuItems as $mi)
-                    <option value="{{ $mi->id }}">{{ $mi->name }}</option>
-                  @endforeach
-                </select>
+                @include('livewire.deals._dish-picker', [
+                  'field'    => 'freeItemIds',
+                  'selected' => $freeItemIds,
+                  'label'    => '"Get" dish(es) (leave empty to mean "same item")',
+                  'items'    => $menuItems,
+                  'hint'     => 'what the customer gets',
+                ])
               </div>
 
               <div class="row g-3 mb-3">
                 <div class="col-4">
                   <label class="form-label">Buy Qty</label>
-                  <input type="number" min="1" wire:model="buy_quantity" class="form-control">
+                  <input type="number" min="1" wire:model="buy_quantity" class="form-control @error('buy_quantity') is-invalid @enderror">
                 </div>
                 <div class="col-4">
                   <label class="form-label">Get Qty</label>
-                  <input type="number" min="1" wire:model="get_quantity" class="form-control">
+                  <input type="number" min="1" wire:model="get_quantity" class="form-control @error('get_quantity') is-invalid @enderror">
                 </div>
                 <div class="col-4">
                   <label class="form-label">Get Discount %</label>
-                  <input type="number" min="1" max="100" wire:model="get_discount_percent" class="form-control">
+                  <input type="number" min="1" max="100" wire:model="get_discount_percent" class="form-control @error('get_discount_percent') is-invalid @enderror">
                   <p class="form-text mb-0">100 = fully free</p>
                 </div>
               </div>
@@ -300,42 +324,46 @@
             {{-- === Free Gift === --}}
             @if ($type === 'free_gift')
               <div class="mb-3">
-                <label class="form-label">Minimum Spend ($)</label>
+                <label class="form-label">Minimum Spend (£)</label>
                 <input type="number" step="0.01" wire:model="min_spend"
                   class="form-control @error('min_spend') is-invalid @enderror">
                 @error('min_spend') <div class="invalid-feedback">{{ $message }}</div> @enderror
               </div>
               <div class="mb-3">
-                <label class="form-label">Free Item</label>
-                <input type="text" wire:model.live.debounce.300ms="itemSearch" class="form-control mb-2" placeholder="Search dishes...">
-                <select wire:model="freeItemIds" multiple class="form-select @error('freeItemIds') is-invalid @enderror" size="4">
-                  @foreach ($menuItems as $mi)
-                    <option value="{{ $mi->id }}">{{ $mi->name }}</option>
-                  @endforeach
-                </select>
-                @error('freeItemIds') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                @include('livewire.deals._dish-picker', [
+                  'field'    => 'freeItemIds',
+                  'selected' => $freeItemIds,
+                  'label'    => 'Free item',
+                  'items'    => $menuItems,
+                  'error'    => $errors->has('freeItemIds'),
+                  'hint'     => 'the gift the customer receives',
+                ])
+                @error('freeItemIds') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
               </div>
             @endif
 
             {{-- === Combo / Bundle === --}}
             @if (in_array($type, ['combo', 'bundle']))
               <div class="mb-3">
-                <label class="form-label">Fixed Bundle Price ($)</label>
+                <label class="form-label">Fixed Bundle Price (£)</label>
                 <input type="number" step="0.01" wire:model="combo_price"
                   class="form-control @error('combo_price') is-invalid @enderror">
                 @error('combo_price') <div class="invalid-feedback">{{ $message }}</div> @enderror
               </div>
 
               <label class="form-label d-block">Bundle Components</label>
+              <input type="text" wire:model.live.debounce.250ms="itemSearch" class="form-control form-control-sm mb-2"
+                placeholder="Search dishes to pick from below...">
               @error('bundleComponents') <div class="text-danger small mb-2">{{ $message }}</div> @enderror
 
               @foreach ($bundleComponents as $index => $component)
-                <div class="row g-2 align-items-center mb-2">
+                <div class="row g-2 align-items-center mb-2" wire:key="bundle-row-{{ $index }}">
                   <div class="col-7">
-                    <select wire:model="bundleComponents.{{ $index }}.menu_item_id" class="form-select form-select-sm">
+                    <select wire:model="bundleComponents.{{ $index }}.menu_item_id"
+                      class="form-select form-select-sm @error('bundleComponents.'.$index.'.menu_item_id') is-invalid @enderror">
                       <option value="">Select dish…</option>
                       @foreach ($menuItems as $mi)
-                        <option value="{{ $mi->id }}">{{ $mi->name }}</option>
+                        <option value="{{ $mi->id }}">{{ $mi->name }} (£{{ number_format((float) $mi->price, 2) }})</option>
                       @endforeach
                     </select>
                   </div>
@@ -353,10 +381,6 @@
               <button type="button" class="btn btn-sm btn-outline-primary mb-3" wire:click="addBundleComponent">
                 + Add Item
               </button>
-
-              <div class="mb-3">
-                <input type="text" wire:model.live.debounce.300ms="itemSearch" class="form-control" placeholder="Search dishes to add above...">
-              </div>
             @endif
 
             {{-- === Promo Code === --}}
@@ -370,19 +394,23 @@
               <div class="row g-3 mb-3">
                 <div class="col-6">
                   <label class="form-label">Discount Type</label>
-                  <select wire:model="discount_type" class="form-select">
+                  <select wire:model.live="discount_type" class="form-select">
                     <option value="percentage">Percentage Off</option>
                     <option value="fixed_amount">Fixed Amount Off</option>
                   </select>
                 </div>
                 <div class="col-6">
-                  <label class="form-label">{{ $discount_type === 'percentage' ? 'Percent Off (%)' : 'Amount Off ($)' }}</label>
-                  <input type="number" step="0.01" wire:model="discount_value" class="form-control">
+                  <label class="form-label">{{ $discount_type === 'percentage' ? 'Percent Off (%)' : 'Amount Off (£)' }}</label>
+                  <input type="number" step="0.01" wire:model="discount_value"
+                    class="form-control @error('discount_value') is-invalid @enderror">
+                  @error('discount_value') <div class="invalid-feedback">{{ $message }}</div> @enderror
                 </div>
               </div>
               <div class="mb-3">
                 <label class="form-label">Usage Limit <span class="text-muted">(optional)</span></label>
-                <input type="number" min="1" wire:model="usage_limit" class="form-control" placeholder="e.g. 500 uses total">
+                <input type="number" min="1" wire:model="usage_limit"
+                  class="form-control @error('usage_limit') is-invalid @enderror" placeholder="e.g. 500 uses total">
+                @error('usage_limit') <div class="invalid-feedback">{{ $message }}</div> @enderror
               </div>
             @endif
 

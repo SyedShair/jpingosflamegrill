@@ -287,6 +287,95 @@
     </div>
 
     {{-- =================================================
+         TOP SEARCHES + MOST VIEWED DISHES (name + category)
+    ================================================== --}}
+
+    <div class="row g-3 mb-3">
+
+        <div class="col-12 col-lg-7">
+            <div class="card mb-0 h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-1">Top searches</h5>
+                    <p class="text-muted small mb-3">What visitors type into the site search, and the dish it points to.</p>
+                    <div class="table-responsive white-space-nowrap">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>Search</th><th>Dish</th><th>Category</th><th class="text-end">Searches</th></tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($topSearches as $s)
+                                    <tr wire:key="search-row-{{ md5($s->term) }}">
+                                        <td class="fw-semibold">{{ $s->term }}</td>
+                                        <td>
+                                            @if ($s->dish)
+                                                {{ $s->dish }}
+                                                @if ($s->match_count > 1)
+                                                    <span class="text-muted small">+{{ $s->match_count - 1 }} more</span>
+                                                @endif
+                                            @elseif ($s->is_category)
+                                                <span class="text-muted small">Whole category</span>
+                                            @else
+                                                <span class="text-muted small">No matching dish</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if ($s->category)
+                                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">{{ $s->category }}</span>
+                                            @else
+                                                <span class="text-muted">—</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-end">
+                                            <span class="fw-semibold">{{ number_format($s->searches) }}</span>
+                                            <br><span class="text-muted small">{{ number_format($s->visitors) }} {{ $s->visitors === 1 ? 'visitor' : 'visitors' }}</span>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="4" class="text-center text-muted py-4">No searches recorded in this period yet.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="card mb-0 h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-1">Most viewed dishes</h5>
+                    <p class="text-muted small mb-3">Dish pages opened the most.</p>
+                    <div class="table-responsive white-space-nowrap">
+                        <table class="table align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>Dish</th><th>Category</th><th class="text-end">Views</th></tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($topDishes as $d)
+                                    <tr wire:key="dish-row-{{ $d->slug }}">
+                                        <td class="fw-semibold">{{ $d->name }}</td>
+                                        <td>
+                                            @if ($d->category)
+                                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">{{ $d->category }}</span>
+                                            @else
+                                                <span class="text-muted">—</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-end fw-semibold">{{ number_format($d->views) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="text-center text-muted py-4">No dish page views in this period yet.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    {{-- =================================================
          LATEST VISITS
     ================================================== --}}
 

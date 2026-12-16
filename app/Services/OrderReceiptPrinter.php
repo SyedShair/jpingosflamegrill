@@ -28,6 +28,20 @@ class OrderReceiptPrinter
     /** Set true to print item rows in double height (easier to read in a kitchen). */
     private const BIG_ITEMS = false;
 
+    /**
+     * true  = items grouped under their menu category (STARTERS, MAINS ...), bold,
+     *         with extras listed under each item (kitchen-friendly).
+     * false = the Item | Price | Qty | Total table from the sample.
+     */
+    private const GROUP_BY_CATEGORY = true;
+
+    /**
+     * How the stored extras are priced. true  = each extra's price_delta is PER ITEM
+     * (so 2 x steak with a £1.50 sauce = £3.00 of sauce on the line).
+     * false = price_delta is already the total for the whole line.
+     */
+    private const OPTION_PRICE_PER_UNIT = true;
+
     /** UK currency symbol. In Windows-1252, £ is byte 0xA3. */
     private const CURRENCY = '£';
 
@@ -43,7 +57,8 @@ class OrderReceiptPrinter
     private int $colsB;   // characters per line, Font B (smaller text)
 
     /**
-     * Print straight to a printer on THIS machine (Windows share). Local / XAMPP only.
+     * Print straight to a printer on THIS machine (Windows share).
+     * Use this on the restaurant PC (localhost). It cannot run on Linux hosting.
      */
     public function print(Order $order, int $paperWidth = 80, ?string $share = null): void
     {
@@ -56,16 +71,15 @@ class OrderReceiptPrinter
             $this->build($order, $paperWidth, $connector);
         } finally {
             if (isset($this->p)) {
-                $this->p->close();   // the Windows connector sends the data to the printer here
+                $this->p->close();
             }
         }
     }
 
     /**
-     * Same receipt, returned as raw ESC/POS bytes instead of being sent to a printer.
-     * Works on the live Linux server; the print agent on the restaurant PC downloads
-     * these bytes and sends them to the Star printer. The bytes are identical to what
-     * print() sends locally.
+     * Render the receipt to raw ESC/POS bytes WITHOUT touching any printer.
+     * Works on any OS, including the live Linux server. The restaurant PC's
+     * print agent downloads these bytes and sends them to the Star printer.
      */
     public function bytes(Order $order, int $paperWidth = 80): string
     {
@@ -74,17 +88,16 @@ class OrderReceiptPrinter
 
         try {
             $this->build($order, $paperWidth, $connector);
-            $data = $connector->getData();   // read before close(), which clears the buffer
+            $data = $connector->getData();
         } finally {
             if (isset($this->p)) {
-                $this->p->close();
+                $this->p->close();   // finalises the dummy connector
             }
         }
 
         return $data;
     }
 
-    /** The exact same steps as the local print(), on any connector. */
     private function build(Order $order, int $paperWidth, PrintConnector $connector): void
     {
         $order->loadMissing(['items', 'latestPayment']);
@@ -94,7 +107,8 @@ class OrderReceiptPrinter
 
         // Keep the simple profile to avoid unsupported automatic code-page conversion.
         // We select Star's CP1252 table directly and send pre-encoded bytes with textRaw().
-        $this->p = new Printer($connector, CapabilityProfile::load('simple'));
+        $profile = CapabilityProfile::load('simple');
+        $this->p = new Printer($connector, $profile);
 
         // Star ESC/POS command: ESC GS t n, with n=32 (Windows-1252).
         $this->p->getPrintConnector()->write("\x1B\x1D\x74" . chr(self::STAR_CP1252_TABLE));
@@ -186,82 +200,30 @@ class OrderReceiptPrinter
         $this->t(strtoupper($typeLabel) . "\n");
         $p->setEmphasis(false);
 
-        $this->t(trim($order->first_name . ' ' . $order->last_name) . "\n");
+        $p->setEmphasis(true);
+        $this->t(mb_strtoupper(trim($order->first_name . ' ' . $order->last_name)) . "\n");
         $this->t($order->phone . "\n");
 
         if ($isDelivery) {
             $addr = $order->address . ($order->apartment ? ', ' . $order->apartment : '');
-            $this->t($this->wrap($addr, $c));
-            $this->t(trim($order->city . ' ' . strtoupper((string) $order->postcode)) . "\n");
+            $this->t($this->wrap(mb_strtoupper($addr), $c));
+            $this->t(mb_strtoupper(trim($order->city . ' ' . $order->postcode)) . "\n");
         }
         if ($order->notes) {
             $this->t("\n");
-            $p->setEmphasis(true);
-            $this->t($this->wrap('Note: ' . $order->notes, $c));
-            $p->setEmphasis(false);
+            $this->t($this->wrap('NOTE: ' . mb_strtoupper((string) $order->notes), $c));
         }
+        $p->setEmphasis(false);
 
         /* =====================================================
-           ITEMS — Item | Price | Qty | Total
+           ITEMS — grouped by category (or the classic table)
         ===================================================== */
         $this->t($this->rule('-'));
 
-        $showPrice = $c >= 40;                         // 58mm paper: drop the Price column
-        $priceW = 7;
-        $qtyW   = 3;
-        $totW   = 8;
-        $nameW  = $c - $qtyW - $totW - 2 - ($showPrice ? $priceW + 1 : 0);
-
-        $p->setEmphasis(true);
-        $this->t(
-            $this->padRight('Item', $nameW)
-            . ($showPrice ? ' ' . $this->lpad('Price', $priceW) : '')
-            . ' ' . $this->lpad('Qty', $qtyW)
-            . ' ' . $this->lpad('Total', $totW) . "\n"
-        );
-        $p->setEmphasis(false);
-        $this->t($this->rule('='));
-
-        foreach ($order->items as $item) {
-            if (self::BIG_ITEMS) {
-                $p->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT);
-            }
-
-            $nameLines = explode("\n", wordwrap((string) $item->name, $nameW, "\n", true));
-
-            $this->t(
-                $this->padRight((string) array_shift($nameLines), $nameW)
-                . ($showPrice ? ' ' . $this->lpad($this->money($item->unit_price), $priceW) : '')
-                . ' ' . $this->lpad((string) $item->quantity, $qtyW)
-                . ' ' . $this->lpad($this->money($item->line_total), $totW) . "\n"
-            );
-            foreach ($nameLines as $extra) {
-                $this->t($extra . "\n");
-            }
-
-            if (self::BIG_ITEMS) {
-                $p->selectPrintMode();
-            }
-
-            // Deal + options in the smaller font, like the sample
-            $hasSub = $item->deal_name || ! empty($item->options);
-            if ($hasSub) {
-                $this->small();
-
-                if ($item->deal_name) {
-                    $this->t($this->wrap('  Deal: ' . $item->deal_name, $this->colsB));
-                }
-                foreach ($item->options ?? [] as $option) {
-                    $delta = (float) ($option['price_delta'] ?? 0);
-                    $this->t($this->row(
-                        '  + ' . ($option['name'] ?? ''),
-                        $delta > 0 ? $this->money($delta) : '',
-                        $this->colsB
-                    ));
-                }
-
-                $this->normal();
-            }
+        if (self::GROUP_BY_CATEGORY) {
+            $this->groupedItems($order);
+        } else {
+            $this->tableItems($order);
         }
 
         /* =====================================================
@@ -380,6 +342,211 @@ class OrderReceiptPrinter
         }
 
         $this->p->textRaw($encoded);
+    }
+
+    /* ---------- item layouts ---------- */
+
+    /**
+     * Kitchen-friendly layout: items grouped by menu category, each item in bold
+     * ("2 x Chicken 65 .... £9.90") with its extras listed in bold underneath.
+     *
+     * An item's stored line total already INCLUDES its extras, so the main line shows
+     * the item's own price (line total minus extras) and each extra is listed below
+     * with its own price. Main price + extras always add up to the stored line total.
+     */
+    private function groupedItems(Order $order): void
+    {
+        $p = $this->p;
+        $c = $this->cols;
+
+        $categories = $this->categoryNames($order);
+
+        // Group by category, keeping the order the items were placed in.
+        $groups = [];
+        foreach ($order->items as $item) {
+            $name = $categories[$item->menu_item_id] ?? null;
+            $key  = $name ?: (($item->deal_name || $item->deal_id) ? 'Deals' : 'Other');
+            $groups[$key][] = $item;
+        }
+
+        $showHeadings = count($groups) > 1;
+
+        foreach ($groups as $heading => $items) {
+            if ($showHeadings) {
+                $p->setEmphasis(true);
+                $p->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT);
+                $this->t($this->center('* ' . strtoupper((string) $heading) . ' *', $c) . "\n");
+                $p->selectPrintMode();
+                $p->setEmphasis(false);
+            }
+
+            foreach ($items as $item) {
+                // Item line: bold, wrapped, total on the right
+                [$mainPrice, , $extraMultiplier] = $this->splitLine($item);
+
+                $p->setEmphasis(true);
+                if (self::BIG_ITEMS) {
+                    $p->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT);
+                }
+                $this->t($this->wrapRow(
+                    $item->quantity . ' x ' . mb_strtoupper((string) $item->name),
+                    $this->money($mainPrice),
+                    4
+                ));
+                if (self::BIG_ITEMS) {
+                    $p->selectPrintMode();
+                }
+
+                // Extras: bold, indented under the item
+                foreach ($item->options ?? [] as $option) {
+                    $delta = (float) ($option['price_delta'] ?? 0) * $extraMultiplier;
+                    $this->t($this->wrapRow(
+                        '  + ' . mb_strtoupper((string) ($option['name'] ?? '')),
+                        $delta > 0 ? $this->money($delta) : '',
+                        6
+                    ));
+                }
+                $p->setEmphasis(false);
+
+                // Deal name in the smaller font
+                if ($item->deal_name) {
+                    $this->small();
+                    $this->t($this->wrap('  DEAL: ' . mb_strtoupper((string) $item->deal_name), $this->colsB));
+                    $this->normal();
+                }
+            }
+
+            $this->t("\n");
+        }
+    }
+
+    /** The classic Item | Price | Qty | Total table from the sample receipt. */
+    private function tableItems(Order $order): void
+    {
+        $p = $this->p;
+        $c = $this->cols;
+
+        $showPrice = $c >= 40;                         // 58mm paper: drop the Price column
+        $priceW = 7;
+        $qtyW   = 3;
+        $totW   = 8;
+        $nameW  = $c - $qtyW - $totW - 2 - ($showPrice ? $priceW + 1 : 0);
+
+        $p->setEmphasis(true);
+        $this->t(
+            $this->padRight('Item', $nameW)
+            . ($showPrice ? ' ' . $this->lpad('Price', $priceW) : '')
+            . ' ' . $this->lpad('Qty', $qtyW)
+            . ' ' . $this->lpad('Total', $totW) . "\n"
+        );
+        $p->setEmphasis(false);
+        $this->t($this->rule('='));
+
+        foreach ($order->items as $item) {
+            if (self::BIG_ITEMS) {
+                $p->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT);
+            }
+
+            $nameLines = explode("\n", wordwrap((string) $item->name, $nameW, "\n", true));
+
+            // Main line = the item's own price; extras are listed below with theirs.
+            [$mainPrice, , $extraMultiplier] = $this->splitLine($item);
+            $mainUnit = $mainPrice / max(1, (int) $item->quantity);
+
+            $this->t(
+                $this->padRight((string) array_shift($nameLines), $nameW)
+                . ($showPrice ? ' ' . $this->lpad($this->money($mainUnit), $priceW) : '')
+                . ' ' . $this->lpad((string) $item->quantity, $qtyW)
+                . ' ' . $this->lpad($this->money($mainPrice), $totW) . "\n"
+            );
+            foreach ($nameLines as $extra) {
+                $this->t($extra . "\n");
+            }
+
+            if (self::BIG_ITEMS) {
+                $p->selectPrintMode();
+            }
+
+            // Deal + options in the smaller font, like the sample
+            $hasSub = $item->deal_name || ! empty($item->options);
+            if ($hasSub) {
+                $this->small();
+
+                if ($item->deal_name) {
+                    $this->t($this->wrap('  Deal: ' . $item->deal_name, $this->colsB));
+                }
+                foreach ($item->options ?? [] as $option) {
+                    $delta = (float) ($option['price_delta'] ?? 0) * $extraMultiplier;
+                    $this->t($this->row(
+                        '  + ' . ($option['name'] ?? ''),
+                        $delta > 0 ? $this->money($delta) : '',
+                        $this->colsB
+                    ));
+                }
+
+                $this->normal();
+            }
+        }
+
+    }
+
+    /**
+     * Split an order line into the item's own price and its extras.
+     *
+     * @return array{0: float, 1: float, 2: int} [main price for the line, extras total for the line,
+     *                                             multiplier to apply to each extra's price_delta]
+     */
+    private function splitLine($item): array
+    {
+        $multiplier = self::OPTION_PRICE_PER_UNIT ? max(1, (int) $item->quantity) : 1;
+
+        $extras = 0.0;
+        foreach ($item->options ?? [] as $option) {
+            $extras += (float) ($option['price_delta'] ?? 0) * $multiplier;
+        }
+
+        $main = max(0.0, round((float) $item->line_total - $extras, 2));
+
+        return [$main, $extras, $multiplier];
+    }
+
+    /** menu_item_id => category name for every item in the order (empty if unavailable). */
+    private function categoryNames(Order $order): array
+    {
+        $ids = $order->items->pluck('menu_item_id')->filter()->unique()->values()->all();
+
+        if (! $ids || ! class_exists(\App\Models\MenuItem::class)) {
+            return [];
+        }
+
+        try {
+            return \App\Models\MenuItem::with('category')
+                ->whereIn('id', $ids)
+                ->get()
+                ->mapWithKeys(fn ($m) => [$m->id => $m->category->name ?? null])
+                ->all();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    /**
+     * Text on the left (wrapped if long) and a price on the right of the FIRST line.
+     * Continuation lines are indented by $indent spaces.
+     */
+    private function wrapRow(string $text, string $right, int $indent = 4): string
+    {
+        $width = max(8, $this->cols - max(mb_strlen($right) + 1, $indent));
+        $lines = explode("\n", wordwrap($text, $width, "\n", true));
+
+        $out = $this->row((string) array_shift($lines), $right);
+        foreach ($lines as $line) {
+            $out .= str_repeat(' ', $indent) . $line . "\n";
+        }
+
+        return $out;
     }
 
     /* ---------- font helpers ---------- */

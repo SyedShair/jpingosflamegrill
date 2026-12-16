@@ -265,7 +265,7 @@ img.first-image {
                     <div class="banner" data-aos="fade-up" data-aos-delay="{{ 300 + ($loop->index * 200) }}">
                         <div class="banner-image">
                             <a href="{{ route('storefront.category', $category->slug) }}">
-                                <img src="{{ $category->media->image_url }}" alt="{{ $category->name }}">
+                                <img loading="lazy" decoding="async" src="{{ $category->media->image_url }}" alt="{{ $category->name }}">
                             </a>
                         </div>
                         <div class="info">
@@ -300,7 +300,7 @@ img.first-image {
                 <div class="col-12" data-aos="fade-up" data-aos-delay="300">
                     <div class="banner">
                         <div class="banner-image">
-                            <a href="{{ route('storefront.menu.index') }}"><img src="{{ Storage::url($setting->banner_one ?? asset('storefront/assets/images/banner/big-banner2.png')) }}" alt="Banner"></a>
+                            <a href="{{ route('storefront.menu.index') }}"><img loading="lazy" decoding="async" src="{{ Storage::url($setting->banner_one ?? asset('storefront/assets/images/banner/big-banner2.png')) }}" alt="Banner"></a>
                         </div>
                     </div>
                 </div>
@@ -308,6 +308,232 @@ img.first-image {
         </div>
     </div>
     <!-- Banner Fullwidth End -->
+
+<!-- Category Slider Start : every main category, the centre one is highlighted -->
+@php
+    $jpCats = \App\Models\Category::topLevel()->active()->ordered()->with('media')->get();
+@endphp
+@if ($jpCats->isNotEmpty())
+<div class="section jp-cats-section">
+    <style>
+        .jp-cats-section { --jp-red:#D22027; --jp-red-dark:#B01A20; --jp-cream:#F6EFE4; --jp-slate:#1C2224; --jp-slate-2:#283033; --jp-d:150px; padding: 20px 0 10px; overflow: hidden; }
+        .jp-cat-head { text-align:center; margin-bottom: 6px; }
+        .jp-cat-kicker { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.28em; text-transform:uppercase; color:var(--jp-red); }
+        .jp-cat-title { margin:6px 0 0; font-size:34px; font-weight:800; color:var(--jp-cream); text-transform:uppercase; letter-spacing:.03em; }
+        .jp-cat-rule { display:block; width:64px; height:4px; margin:14px auto 0; border-radius:4px; background:var(--jp-red); animation: jpRule 2.8s ease-in-out infinite; }
+        @keyframes jpRule { 0%,100% { width:44px; } 50% { width:96px; } }
+
+        .jp-cat-stage { position:relative; height:340px; user-select:none; touch-action:pan-y; outline:none; }
+        .jp-cat-stage::before { content:""; position:absolute; left:50%; top:46%; width:520px; height:520px; max-width:100%; transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(circle, rgba(210,32,39,.20) 0%, rgba(210,32,39,0) 66%); pointer-events:none; }
+        .jp-cat-track { position:absolute; inset:0; }
+
+        .jp-cat-item { position:absolute; left:50%; top:46%; width:var(--jp-d); height:var(--jp-d); margin:calc(var(--jp-d) / -2) 0 0 calc(var(--jp-d) / -2);
+            display:block; text-decoration:none !important; color:var(--jp-cream) !important; cursor:pointer;
+            transform: translateX(calc(var(--x, 0) * 1px)) scale(var(--s, 0.5)); opacity:var(--o, 0);
+            transition: transform .75s cubic-bezier(.22,.9,.28,1), opacity .6s ease, filter .6s ease;
+            filter: saturate(.65) brightness(.72); will-change: transform, opacity; }
+        .jp-cat-item.is-active { filter:none; }
+        .jp-cat-item.is-hidden { pointer-events:none; }
+        .jp-cat-item.no-anim { transition:none !important; }
+
+        .jp-cat-badge { position:relative; display:flex; align-items:center; justify-content:center; width:100%; height:100%; border-radius:50%; overflow:visible;
+            background: linear-gradient(165deg, rgba(28,34,36,.30) 0%, rgba(28,34,36,.82) 100%), var(--jp-img, radial-gradient(circle at 30% 25%, #3b464a 0%, #1C2224 80%));
+            background-size:cover; background-position:center;
+            border:3px solid rgba(246,239,228,.28); box-shadow: 0 14px 30px rgba(0,0,0,.45), inset 0 0 0 2px rgba(0,0,0,.25);
+            transition: border-color .5s ease, box-shadow .5s ease; }
+        .jp-cat-item:not(.is-active):hover .jp-cat-badge { border-color:rgba(246,239,228,.6); }
+        .jp-cat-item.is-active .jp-cat-badge { border-color:var(--jp-red); border-width:4px; animation: jpPulse 2.4s ease-in-out infinite; }
+        @keyframes jpPulse { 0%,100% { box-shadow:0 0 0 0 rgba(210,32,39,.55), 0 18px 40px rgba(0,0,0,.55); } 50% { box-shadow:0 0 0 16px rgba(210,32,39,0), 0 18px 40px rgba(0,0,0,.55); } }
+
+        .jp-cat-ring { position:absolute; inset:-12px; border-radius:50%; border:2px dashed rgba(210,32,39,.9); opacity:0; transform:scale(.88); transition: opacity .5s ease, transform .6s ease; pointer-events:none; }
+        .jp-cat-item.is-active .jp-cat-ring { opacity:1; transform:scale(1); animation: jpSpin 16s linear infinite; }
+        @keyframes jpSpin { to { transform: rotate(360deg); } }
+
+        .jp-cat-name { position:relative; z-index:1; display:block; max-width:80%; text-align:center; font-size:14px; line-height:1.18; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.85); overflow-wrap:anywhere; }
+        .jp-cat-item.is-active .jp-cat-name { letter-spacing:.07em; }
+
+        .jp-cat-cta { position:absolute; left:50%; top:100%; margin-top:20px; transform:translate(-50%, 8px); white-space:nowrap; padding:6px 16px; border-radius:30px; background:var(--jp-red); color:#fff; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; opacity:0; transition: opacity .5s ease .15s, transform .5s ease .15s; box-shadow:0 8px 18px rgba(210,32,39,.35); }
+        .jp-cat-item.is-active .jp-cat-cta { opacity:1; transform:translate(-50%, 0); }
+        .jp-cat-cta i { margin-left:6px; }
+
+        .jp-cat-nav { position:absolute; top:46%; z-index:30; width:46px; height:46px; margin-top:-23px; border:0; border-radius:50%; background:var(--jp-slate-2); color:var(--jp-cream); font-size:26px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 8px 18px rgba(0,0,0,.4); transition: background .25s ease, transform .25s ease; }
+        .jp-cat-nav:hover, .jp-cat-nav:focus-visible { background:var(--jp-red); transform:scale(1.08); outline:none; }
+        .jp-cat-nav.prev { left:6px; } .jp-cat-nav.next { right:6px; }
+
+        .jp-cat-progress { position:relative; width:160px; height:3px; margin:0 auto; border-radius:3px; background:rgba(246,239,228,.15); overflow:hidden; }
+        .jp-cat-progress > span { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--jp-red); }
+        .jp-cat-progress.run > span { animation: jpProg var(--jp-ms, 3200ms) linear forwards; }
+        .jp-cat-progress.paused > span { animation-play-state: paused; }
+        @keyframes jpProg { from { width:0; } to { width:100%; } }
+
+        @media (max-width: 991px) { .jp-cat-title { font-size:28px; } .jp-cat-stage { height:320px; } }
+        @media (max-width: 575px) {
+            .jp-cats-section { --jp-d:132px; }
+            .jp-cat-title { font-size:23px; } .jp-cat-kicker { font-size:11px; }
+            .jp-cat-stage { height:300px; }
+            .jp-cat-nav { display:none; }   /* phones: swipe, or tap the side badge */
+        }
+        @media (max-width: 575px) {
+            .jp-cat-item { filter:none !important; will-change:auto; }
+            .jp-cat-item:not(.is-active) { opacity:calc(var(--o, 0) * .75); }
+            .jp-cat-item.is-active .jp-cat-badge,
+            .jp-cat-item.is-active .jp-cat-ring,
+            .jp-cat-rule { animation:none !important; }
+            .jp-cat-badge { box-shadow:0 8px 16px rgba(0,0,0,.4); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .jp-cat-item.is-active .jp-cat-badge, .jp-cat-item.is-active .jp-cat-ring, .jp-cat-rule { animation:none; }
+        }
+    </style>
+
+    <div class="container">
+        <div class="jp-cat-head" data-aos="fade-up">
+            <span class="jp-cat-kicker">Our Menu</span>
+            <h2 class="jp-cat-title">Browse by Category</h2>
+            <span class="jp-cat-rule"></span>
+        </div>
+
+        <div class="jp-cat-stage" id="jpCatStage" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Menu categories">
+            <div class="jp-cat-track">
+                @foreach ($jpCats as $i => $cat)
+                    @php
+                        $jpImg   = $cat->media?->image_url;
+                        $jpStyle = $jpImg ? '--jp-img:url(' . json_encode($jpImg) . ')' : '';
+                    @endphp
+                    <a class="jp-cat-item" href="{{ route('storefront.category', $cat->slug) }}" data-i="{{ $i }}" aria-label="{{ $cat->name }}">
+                        <span class="jp-cat-badge" style="{{ $jpStyle }}">
+                            <span class="jp-cat-ring"></span>
+                            <span class="jp-cat-name">{{ $cat->name }}</span>
+                        </span>
+                        <span class="jp-cat-cta">Explore <i class="fa fa-long-arrow-right"></i></span>
+                    </a>
+                @endforeach
+            </div>
+            @if ($jpCats->count() > 1)
+                <button type="button" class="jp-cat-nav prev" aria-label="Previous category"><i class="fa fa-angle-left"></i></button>
+                <button type="button" class="jp-cat-nav next" aria-label="Next category"><i class="fa fa-angle-right"></i></button>
+            @endif
+        </div>
+        <div class="jp-cat-progress" id="jpCatProgress"><span></span></div>
+    </div>
+
+    <script>
+    (function () {
+        var stage = document.getElementById('jpCatStage');
+        if (!stage) return;
+        var items = Array.prototype.slice.call(stage.querySelectorAll('.jp-cat-item'));
+        var n = items.length, active = 0, visible = 3, step = 170, timer = null, hover = false, dragging = false;
+        var AUTO = 3200, prevOff = [];
+        var bar = document.getElementById('jpCatProgress');
+        var prevBtn = stage.querySelector('.jp-cat-nav.prev'), nextBtn = stage.querySelector('.jp-cat-nav.next');
+        bar.style.setProperty('--jp-ms', AUTO + 'ms');
+
+        var SCALE = [1.28, 0.96, 0.78, 0.62];
+        var OPAC  = [1, 0.92, 0.6, 0.32];
+
+        function measure() {
+            var w = stage.clientWidth;
+            visible = w >= 992 ? 3 : (w >= 640 ? 2 : 1);
+            visible = Math.max(1, Math.min(visible, Math.floor(n / 2)));
+            /* keep the outer badges clear of the arrow buttons */
+            step = Math.min(190, Math.max(110, (w - 200) / (2 * visible)));
+            if (w < 576) step = Math.max(105, w * 0.40);
+        }
+
+        function offsetOf(i) {
+            var o = (((i - active) % n) + n) % n;
+            if (o > n / 2) o -= n;
+            return o;
+        }
+
+        function place() {
+            items.forEach(function (el, i) {
+                var o = offsetOf(i), a = Math.abs(o), show = a <= visible;
+                var idx = Math.min(a, 3);
+                if (prevOff[i] !== undefined && Math.abs(o - prevOff[i]) > 1 && n > 2 * visible + 1) {
+                    el.classList.add('no-anim');
+                }
+                el.style.setProperty('--x', (o * step).toFixed(1));
+                el.style.setProperty('--s', show ? SCALE[idx] : 0.5);
+                el.style.setProperty('--o', show ? OPAC[idx] : 0);
+                el.style.zIndex = String(20 - a);
+                el.classList.toggle('is-active', o === 0);
+                el.classList.toggle('is-hidden', !show);
+                el.setAttribute('aria-hidden', show ? 'false' : 'true');
+                el.tabIndex = show ? 0 : -1;
+                prevOff[i] = o;
+            });
+            void stage.offsetWidth;
+            items.forEach(function (el) { el.classList.remove('no-anim'); });
+            restartBar();
+        }
+
+        function restartBar() {
+            bar.classList.remove('run');
+            void bar.offsetWidth;
+            if (n > 1 && !paused()) bar.classList.add('run');
+        }
+        function paused() { return hover || dragging || document.hidden; }
+        function setPaused() { bar.classList.toggle('paused', paused()); }
+
+        function go(to) { active = ((to % n) + n) % n; place(); schedule(); }
+        function next() { go(active + 1); }
+        function prev() { go(active - 1); }
+
+        function schedule() {
+            clearTimeout(timer);
+            if (n < 2) return;
+            timer = setTimeout(function tick() {
+                if (paused()) { timer = setTimeout(tick, 400); return; }
+                next();
+            }, AUTO);
+        }
+
+        stage.addEventListener('mouseenter', function () { hover = true; setPaused(); });
+        stage.addEventListener('mouseleave', function () { hover = false; setPaused(); restartBar(); schedule(); });
+        document.addEventListener('visibilitychange', function () { setPaused(); if (!document.hidden) { restartBar(); schedule(); } });
+        if (prevBtn) prevBtn.addEventListener('click', prev);
+        if (nextBtn) nextBtn.addEventListener('click', next);
+        stage.addEventListener('keydown', function (e) {
+            if (e.key === 'ArrowRight') { e.preventDefault(); next(); }
+            if (e.key === 'ArrowLeft')  { e.preventDefault(); prev(); }
+        });
+
+        /* click a side badge: bring it to the centre. click the centre one: open the category */
+        items.forEach(function (el, i) {
+            el.addEventListener('click', function (e) {
+                if (stage.__moved) { e.preventDefault(); return; }
+                if (!el.classList.contains('is-active')) { e.preventDefault(); go(i); }
+            });
+        });
+
+        /* swipe / drag */
+        var sx = 0, sy = 0, id = null;
+        stage.addEventListener('pointerdown', function (e) {
+            if (e.target.closest('.jp-cat-nav')) return;
+            sx = e.clientX; sy = e.clientY; id = e.pointerId; dragging = true; stage.__moved = false; setPaused();
+        });
+        stage.addEventListener('pointermove', function (e) {
+            if (!dragging || e.pointerId !== id) return;
+            var dx = e.clientX - sx;
+            if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - sy)) {
+                stage.__moved = true; dragging = false; setPaused();
+                if (dx < 0) next(); else prev();
+            }
+        });
+        function endDrag() { dragging = false; setPaused(); setTimeout(function () { stage.__moved = false; }, 60); }
+        stage.addEventListener('pointerup', endDrag);
+        stage.addEventListener('pointercancel', endDrag);
+
+        var rt;
+        window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { measure(); place(); }, 120); });
+
+        measure(); place(); schedule();
+    })();
+    </script>
+</div>
+@endif
+<!-- Category Slider End -->
 
 <!-- Product Section Start -->
 <div class="section section-padding mt-0">
@@ -346,7 +572,7 @@ img.first-image {
                                                 <div class="product product-border-left mb-10" data-aos="fade-up" data-aos-delay="{{ $delay }}">
                                                     <div class="thumb">
                                                         <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                            <img class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}" />
+                                                            <img loading="lazy" decoding="async" class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}" />
                                                         </a>
                                                         @if ($item->is_featured || $dealItemIds->contains($item->id))
                                                             <span class="badges">
@@ -424,7 +650,7 @@ img.first-image {
                                                 <div class="product product-border-left mb-10" data-aos="fade-up" data-aos-delay="{{ $delay }}">
                                                     <div class="thumb">
                                                         <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                            <img class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}" />
+                                                            <img loading="lazy" decoding="async" class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}" />
                                                         </a>
                                                         @if ($item->is_featured || $dealItemIds->contains($item->id))
                                                             <span class="badges">
@@ -525,7 +751,7 @@ img.first-image {
                                                 <div class="product product-border-left mb-10" data-aos="fade-up" data-aos-delay="{{ $delay }}">
                                                     <div class="thumb">
                                                         <a href="{{ route('storefront.deals.index', ['type' => $deal->type]) }}" class="image">
-                                                            <img class="first-image" src="{{ Storage::url($deal->image) }}" alt="{{ $deal->name }}" />
+                                                            <img loading="lazy" decoding="async" class="first-image" src="{{ Storage::url($deal->image) }}" alt="{{ $deal->name }}" />
                                                         </a>
                                                         <span class="badges">
                                                             <span class="sale">Deal</span>
@@ -600,7 +826,7 @@ img.first-image {
                 <div class="col-12" data-aos="fade-up" data-aos-delay="300">
                     <div class="banner">
                         <div class="banner-image">
-                            <a href="{{ route('storefront.menu.index') }}"><img src="{{ Storage::url($setting->banner_two) ?? asset('storefront/assets/images/banner/big-banner2.png') }}" alt="Banner"></a>
+                            <a href="{{ route('storefront.menu.index') }}"><img loading="lazy" decoding="async" src="{{ Storage::url($setting->banner_two) ?? asset('storefront/assets/images/banner/big-banner2.png') }}" alt="Banner"></a>
                         </div>
                     </div>
                 </div>
@@ -660,7 +886,7 @@ img.first-image {
                                                     <div class="product single-deal-product product-border-left">
                                                         <div class="thumb">
                                                             <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                                <img src="{{ $item->image_url }}" alt="{{ $item->name }}" />
+                                                                <img loading="lazy" decoding="async" src="{{ $item->image_url }}" alt="{{ $item->name }}" />
                                                             </a>
                                                             @if ($deal->discountBadgeLabel())
                                                                 <span class="badges">
@@ -737,7 +963,7 @@ img.first-image {
                                         <div class="single-product-list jp-single-product product-hover mb-6">
                                             <div class="thumb">
                                                 <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                    <img class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                                                    <img loading="lazy" decoding="async" class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
                                                 </a>
                                             </div>
                                             <div class="content">
@@ -791,7 +1017,7 @@ img.first-image {
                                         <div class="single-product-list jp-single-product product-hover mb-6">
                                             <div class="thumb">
                                                 <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                    <img class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                                                    <img loading="lazy" decoding="async" class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
                                                 </a>
                                             </div>
                                             <div class="content">
@@ -843,7 +1069,7 @@ img.first-image {
                                         <div class="single-product-list jp-single-product product-hover mb-6">
                                             <div class="thumb">
                                                 <a href="{{ route('storefront.dish', $item->slug) }}" class="image">
-                                                    <img class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
+                                                    <img loading="lazy" decoding="async" class="first-image" src="{{ $item->image_url }}" alt="{{ $item->name }}">
                                                 </a>
 
                                                 {{-- SALE BADGE --}}

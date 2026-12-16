@@ -43,6 +43,22 @@
     $isUnpaidCash = $payment
         && $payment->method === 'cod'
         && $payment->status === 'pending';
+
+    // Group the ordered dishes by menu category (Burgers, Pizzas, ...).
+    // One query fetches the categories of every dish on the order.
+    $itemDishes = \App\Models\MenuItem::with('category')
+        ->whereIn('id', $order->items->map(fn ($i) => data_get($i, 'menu_item_id'))->filter()->unique()->all())
+        ->get()
+        ->keyBy('id');
+
+    // Bundle/combo rows are saved with no menu_item_id but a deal_id.
+    $itemGroups = $order->items->groupBy(function ($i) use ($itemDishes) {
+        if (data_get($i, 'menu_item_id') === null && data_get($i, 'deal_id')) {
+            return 'Combo & Bundle Deals';
+        }
+
+        return $itemDishes->get(data_get($i, 'menu_item_id'))?->category?->name ?: 'Other';
+    });
 @endphp
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f7f7f8; padding: 32px 0;">
@@ -111,9 +127,20 @@
                         <td style="padding:0 32px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #EAE0D3;">
 
-                                @foreach ($order->items as $item)
+                                @foreach ($itemGroups as $groupName => $groupItems)
+                                    {{-- Category heading --}}
                                     <tr>
-                                        <td style="padding:16px 0; border-bottom:1px solid #EAE0D3;" valign="top">
+                                        <td style="padding:16px 0 4px;" valign="top">
+                                            <p style="margin:0; padding-left:10px; border-left:3px solid #D22027; font-size:12px; font-weight:bold; letter-spacing:.08em; text-transform:uppercase; color:#8B7F73;">
+                                                {{ $groupName }}
+                                                <span style="font-weight:normal;">({{ $groupItems->sum('quantity') }})</span>
+                                            </p>
+                                        </td>
+                                    </tr>
+
+                                @foreach ($groupItems as $item)
+                                    <tr>
+                                        <td style="padding:12px 0; border-bottom:1px solid #EAE0D3;" valign="top">
 
                                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                                 <tr>
@@ -138,6 +165,7 @@
 
                                         </td>
                                     </tr>
+                                @endforeach
                                 @endforeach
 
                             </table>

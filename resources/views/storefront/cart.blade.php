@@ -4,6 +4,30 @@
 
 @section('content')
 
+    @php
+        // Group the cart rows by menu category (Burgers, Pizzas, ...) so every
+        // dish sits under its own heading. Combo/bundle rows go in one "Deals" group.
+        $cartGroupName = function ($ci) {
+            if ($ci->is_bundle ?? false) {
+                return 'Combo & Bundle Deals';
+            }
+            $dish = $ci->menuItem;
+            return ($dish instanceof \Illuminate\Database\Eloquent\Model ? $dish->category?->name : null) ?: 'Other';
+        };
+
+        // One query loads the categories of every dish in the cart.
+        $cartDishes = $cartItems->reject(fn ($ci) => $ci->is_bundle ?? false)
+            ->pluck('menuItem')
+            ->filter(fn ($dish) => $dish instanceof \Illuminate\Database\Eloquent\Model)
+            ->all();
+
+        if ($cartDishes) {
+            \Illuminate\Database\Eloquent\Collection::make($cartDishes)->loadMissing('category');
+        }
+
+        $cartGroups = $cartItems->groupBy($cartGroupName);
+    @endphp
+
     <!-- {{-- =========================================================
          BREADCRUMB
     ========================================================= --}}
@@ -67,9 +91,22 @@
 
                                 <tbody id="cart-page-rows">
 
-                                    @foreach ($cartItems as $cartItem)
+                                    @foreach ($cartGroups as $groupName => $groupItems)
 
-                                        <tr data-row-id="{{ $cartItem->row_id }}">
+                                        @php $g = $loop->index; @endphp
+
+                                        {{-- Category heading row --}}
+                                        <tr class="cart-category-row" data-group-head="{{ $g }}">
+                                            <td colspan="6"
+                                                style="font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;border-left:3px solid #D22027;background:rgba(210,32,39,.07);">
+                                                {{ $groupName }}
+                                                <span style="font-weight:400;opacity:.65;">(<span class="js-cat-qty">{{ $groupItems->sum('quantity') }}</span>)</span>
+                                            </td>
+                                        </tr>
+
+                                    @foreach ($groupItems as $cartItem)
+
+                                        <tr data-row-id="{{ $cartItem->row_id }}" data-group="{{ $g }}">
 
                                             <td class="pro-thumbnail">
                                                 <a href="{{ $cartItem->is_bundle ? '#' : route('storefront.dish', $cartItem->menuItem->slug) }}">
@@ -141,6 +178,7 @@
 
                                         </tr>
 
+                                    @endforeach
                                     @endforeach
 
                                 </tbody>
@@ -214,6 +252,26 @@
 (function ($) {
     "use strict";
 
+    /* Keep each category heading's count right, and drop a heading
+       once its last dish has been removed. */
+    function recountGroups() {
+        $('#cart-page-rows tr[data-group-head]').each(function () {
+            const g = $(this).data('group-head');
+            const $rows = $('#cart-page-rows tr[data-group="' + g + '"]');
+
+            if (!$rows.length) {
+                $(this).remove();
+                return;
+            }
+
+            let total = 0;
+            $rows.each(function () {
+                total += parseInt($(this).find('.js-cart-qty-input').val(), 10) || 0;
+            });
+            $(this).find('.js-cat-qty').text(total);
+        });
+    }
+
     function refreshRow($input, data) {
         const $row = $input.closest('tr');
         const unitPrice = parseFloat(
@@ -225,6 +283,7 @@
         $('#cart-page-subtotal').text('£' + data.subtotal);
         $('#cart-page-total').text('£' + data.subtotal);
         $('.header-action-btn-cart .header-action-num').text(data.count);
+        recountGroups();
     }
 
     function updateQuantity($input) {
@@ -251,10 +310,12 @@
         qty = $(this).hasClass('inc') ? qty + 1 : Math.max(1, qty - 1);
 
         $box.val(qty);
+        recountGroups();
         updateQuantity($box);
     });
 
     $(document).on('change', '#cart-page-rows .js-cart-qty-input', function () {
+        recountGroups();
         updateQuantity($(this));
     });
 
@@ -282,6 +343,7 @@
         .then(function (data) {
 
             $row.remove();
+            recountGroups();
 
             if (data.count === 0) {
                 $('#cart-page-content').hide();

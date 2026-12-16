@@ -3,6 +3,8 @@
 namespace App\Services\Dojo;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -34,7 +36,22 @@ class DojoClient
     /** @return array<string,mixed> */
     public function createPaymentIntent(array $payload): array
     {
-        return $this->http()->post('/payment-intents', $payload)->throw()->json();
+        try {
+            return $this->http()->post('/payment-intents', $payload)->throw()->json();
+        } catch (RequestException $e) {
+            // Full Dojo reply plus which key / API version this web request actually used,
+            // so a 401/403 can be traced without guessing. Only the last 4 characters of the key are logged.
+            Log::error('Dojo: payment intent request rejected', [
+                'status'   => $e->response?->status(),
+                'body'     => $e->response?->body(),
+                'key_tail' => substr((string) config('dojo.secret_key'), -4),
+                'key_type' => str_starts_with((string) config('dojo.secret_key'), 'sk_prod_') ? 'live' : 'sandbox/other',
+                'version'  => config('dojo.version'),
+                'base_url' => config('dojo.base_url'),
+            ]);
+
+            throw $e;
+        }
     }
 
     /** @return array<string,mixed> */

@@ -347,21 +347,33 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @foreach ($selectedOrder->items as $item)
-                                                        <tr>
-                                                            <td>{{ $item->quantity }}</td>
-                                                            <td>
-                                                                {{ $item->name }}
-                                                                @if ($item->options)
-                                                                    <br>
-                                                                    <span class="text-muted small">
-                                                                        {{ collect($item->options)->pluck('name')->join(', ') }}
-                                                                    </span>
-                                                                @endif
-                                                            </td>
-                                                            <td>£{{ number_format($item->unit_price, 2) }}</td>
-                                                            <td>£{{ number_format($item->line_total, 2) }}</td>
-                                                        </tr>
+                                                    {{-- Items grouped by menu category (headings only when there's more than one) --}}
+                                                    @php
+                                                        $itemGroups   = \App\Support\OrderItemGrouper::group($selectedOrder);
+                                                        $showHeadings = count($itemGroups) > 1;
+                                                    @endphp
+
+                                                    @foreach ($itemGroups as $category => $groupItems)
+                                                        @if ($showHeadings)
+                                                            <tr class="table-light">
+                                                                <td colspan="4" class="fw-bold text-uppercase small text-muted">{{ $category }}</td>
+                                                            </tr>
+                                                        @endif
+
+                                                        @foreach ($groupItems as $item)
+                                                            <tr>
+                                                                <td class="fw-bold">{{ $item->quantity }}</td>
+                                                                <td>
+                                                                    <span class="fw-semibold">{{ $item->name }}</span>
+                                                                    @foreach ($item->options ?? [] as $option)
+                                                                        <br>
+                                                                        <span class="text-muted small">+ {{ $option['name'] ?? '' }}</span>
+                                                                    @endforeach
+                                                                </td>
+                                                                <td>£{{ number_format($item->unit_price, 2) }}</td>
+                                                                <td>£{{ number_format($item->line_total, 2) }}</td>
+                                                            </tr>
+                                                        @endforeach
                                                     @endforeach
                                                 </tbody>
                                             </table>
@@ -606,3 +618,6 @@
     @endif
 
 </div>
+
+{{-- No inline <script> here: printOrderReceipt() and toast() come from the
+     admin layout (toast.blade.php), so every page prints the same way. --}}

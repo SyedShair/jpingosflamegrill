@@ -90,6 +90,14 @@
                             </div>
                         </div>
 
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">TikTok URL</label>
+                                <input type="text" class="form-control" wire:model="tiktok" placeholder="https://www.tiktok.com/@... or @handle">
+                                @error('tiktok') <div class="text-danger small mt-1">{{ $message }}</div> @enderror
+                            </div>
+                        </div>
+
                     </div>
                 </div>
 

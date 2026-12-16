@@ -15,7 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'track.visit' => \App\Http\Middleware\TrackVisit::class,
         ]);
-        $middleware->validateCsrfTokens(except: ['print-agent/*']);
+        $middleware->validateCsrfTokens(except: ['print-agent/*','webhooks/dojo']);
+
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

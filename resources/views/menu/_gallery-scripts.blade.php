@@ -1,12 +1,44 @@
 {{--
   Shared Dropzone + gallery-management script, included by both
   menu/create.blade.php and menu/edit.blade.php.
+  Save as: resources/views/menu/_gallery-scripts.blade.php (replace your current file)
 
-  Expects two variables from the including view:
-    $galleryMode   – 'create' | 'edit'
-    $draftToken    – present only in create mode
-    $item          – the MenuItem (existing, with ->images loaded, in edit mode)
+  Expects from the including view:
+    $galleryMode   - 'create' | 'edit'
+    $draftToken    - present only in create mode
+    $item          - the MenuItem (existing, with ->images loaded, in edit mode)
+
+  Needs these elements in menu/_form.blade.php (unchanged):
+    #dropzone-gallery, #gallery-thumbs, and (create mode) #image_order
 --}}
+
+@php
+    // Every URL comes from a NAMED ROUTE, so the /admin prefix is always right.
+    // (The old script hard-coded "/menu/images/..." which is a 404 under /admin.)
+    $galleryConfig = [
+        'mode' => $galleryMode,
+        'csrf' => csrf_token(),
+    ];
+
+    if ($galleryMode === 'create') {
+        $galleryConfig += [
+            'uploadUrl'      => route('menu.images.temp.store', ['draftToken' => $draftToken]),
+            'tempDestroyUrl' => route('menu.images.temp.destroy', ['draftToken' => $draftToken, 'filename' => '__FILE__']),
+        ];
+    } else {
+        $galleryConfig += [
+            'uploadUrl'  => route('menu.images.store', $item),
+            'reorderUrl' => route('menu.images.reorder', $item),
+            'primaryUrl' => route('menu.images.primary', ['image' => '__ID__']),
+            'destroyUrl' => route('menu.images.destroy', ['image' => '__ID__']),
+            'images'     => $item->images->sortBy('sort_order')->values()->map(fn ($i) => [
+                'id'        => $i->id,
+                'url'       => $i->url,
+                'isPrimary' => (bool) $i->is_primary,
+            ])->all(),
+        ];
+    }
+@endphp
 
 @push('styles')
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/dropzone/5.9.3/min/dropzone.min.css">
@@ -48,12 +80,17 @@
       opacity: 0; transition: opacity .15s ease;
     }
     .gallery-thumb:hover .thumb-actions { opacity: 1; }
+    /* Phones and tablets have no hover, so keep the buttons visible there. */
+    @media (hover: none) {
+      .gallery-thumb .thumb-actions { opacity: 1; background: transparent; }
+    }
     .gallery-thumb .thumb-btn {
-      background: rgba(255,255,255,.9);
+      background: rgba(255,255,255,.92);
       border: none; border-radius: 50%;
-      width: 24px; height: 24px;
+      width: 26px; height: 26px;
       display: flex; align-items: center; justify-content: center;
       font-size: 14px; line-height: 1; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,.35);
     }
     .gallery-thumb .thumb-btn.star.active { color: #fd7e14; }
     .gallery-thumb .cover-badge {
@@ -61,11 +98,8 @@
       background: var(--bs-primary, #0d6efd); color: #fff;
       font-size: 10px; padding: 1px 6px; border-radius: 10px;
     }
-    .gallery-thumb.dz-uploading::after {
-      content: '';
-      position: absolute; inset: 0;
-      background: rgba(255,255,255,.6);
-    }
+    .gallery-thumb.is-busy { opacity: .55; pointer-events: none; }
+    .gallery-thumb.sortable-ghost { opacity: .4; }
   </style>
 @endpush
 
@@ -76,153 +110,246 @@
     Dropzone.autoDiscover = false;
 
     (function () {
-      const mode = @json($galleryMode);
-      @if ($galleryMode === 'create')
-        const draftToken = @json($draftToken);
-        const uploadUrl = @json(route('menu.images.temp.store', ['draftToken' => '__TOKEN__']));
-        const dropzoneUrl = uploadUrl.replace('__TOKEN__', draftToken);
-        let uploadOrder = [];
-      @else
-        const itemId = @json($item->id);
-        const dropzoneUrl = @json(route('menu.images.store', $item));
-        const reorderUrl = @json(route('menu.images.reorder', $item));
-      @endif
+      const CFG = @json($galleryConfig);
+      const isCreate = CFG.mode === 'create';
 
-      const thumbsContainer = document.getElementById('gallery-thumbs');
-      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content
-        || document.querySelector('input[name="_token"]')?.value;
+      function boot() {
+        const thumbsContainer = document.getElementById('gallery-thumbs');
+        const zoneEl = document.getElementById('dropzone-gallery');
+        const orderInput = document.getElementById('image_order');   // create mode only
 
-      function renderThumb({ key, url, isPrimary }) {
-        const el = document.createElement('div');
-        el.className = 'gallery-thumb' + (isPrimary ? ' is-primary' : '');
-        el.dataset.key = key;
-        el.innerHTML = `
-          <img src="${url}" alt="">
-          <div class="thumb-actions">
-            <button type="button" class="thumb-btn star ${isPrimary ? 'active' : ''}" title="Set as cover photo">★</button>
-            <button type="button" class="thumb-btn remove" title="Remove">✕</button>
-          </div>
-          ${isPrimary ? '<span class="cover-badge">Cover</span>' : ''}
-        `;
-        thumbsContainer.appendChild(el);
-        return el;
-      }
-
-      function clearPrimaryBadges() {
-        thumbsContainer.querySelectorAll('.gallery-thumb').forEach(t => {
-          t.classList.remove('is-primary');
-          t.querySelector('.star')?.classList.remove('active');
-          t.querySelector('.cover-badge')?.remove();
-        });
-      }
-
-      @if ($galleryMode === 'edit')
-        // Pre-populate the grid with the dish's existing images.
-        @foreach ($item->images as $image)
-          renderThumb({
-            key: @json($image->id),
-            url: @json($image->url),
-            isPrimary: @json($image->is_primary),
-          });
-        @endforeach
-      @endif
-
-      const dropzone = new Dropzone('#dropzone-gallery', {
-        url: dropzoneUrl,
-        paramName: 'file',
-        maxFilesize: 4, // MB
-        acceptedFiles: 'image/*',
-        addRemoveLinks: false,
-        headers: { 'X-CSRF-TOKEN': csrfToken },
-        dictDefaultMessage: 'Drop dish photos here or click to upload<br><small class="text-muted">JPG or PNG, up to 4MB each</small>',
-      });
-
-      dropzone.on('success', function (file, response) {
-        @if ($galleryMode === 'create')
-          uploadOrder.push(response.filename);
-          document.getElementById('image_order').value = uploadOrder.join(',');
-          const isFirst = thumbsContainer.children.length === 0;
-          if (isFirst) clearPrimaryBadges();
-          file._thumbEl = renderThumb({ key: response.path, url: response.url, isPrimary: isFirst });
-        @else
-          if (response.is_primary) clearPrimaryBadges();
-          file._thumbEl = renderThumb({ key: response.id, url: response.url, isPrimary: response.is_primary });
-        @endif
-        dropzone.removeFile(file); // we render our own thumb, don't need dropzone's preview node
-      });
-
-      dropzone.on('error', function (file, message) {
-        alert(typeof message === 'string' ? message : 'Upload failed. Please try a smaller image.');
-        dropzone.removeFile(file);
-      });
-
-      // Delegate clicks on thumbnails (star = set cover, ✕ = remove)
-      thumbsContainer.addEventListener('click', function (e) {
-        const thumb = e.target.closest('.gallery-thumb');
-        if (!thumb) return;
-        const key = thumb.dataset.key;
-
-        if (e.target.classList.contains('star')) {
-          @if ($galleryMode === 'create')
-            clearPrimaryBadges();
-            thumb.classList.add('is-primary');
-            thumb.querySelector('.star').classList.add('active');
-            thumb.insertAdjacentHTML('beforeend', '<span class="cover-badge">Cover</span>');
-            // Move to front of upload order so it's saved as primary.
-            uploadOrder = [key, ...uploadOrder.filter(f => f !== key)];
-            document.getElementById('image_order').value = uploadOrder.join(',');
-          @else
-            fetch(`/menu/images/${key}/primary`, {
-              method: 'PATCH',
-              headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
-            }).then(() => {
-              clearPrimaryBadges();
-              thumb.classList.add('is-primary');
-              thumb.querySelector('.star').classList.add('active');
-              thumb.insertAdjacentHTML('beforeend', '<span class="cover-badge">Cover</span>');
-            });
-          @endif
+        if (!thumbsContainer || !zoneEl) {
+          console.warn('Gallery: #gallery-thumbs or #dropzone-gallery is missing from the page.');
+          return;
         }
 
-        if (e.target.classList.contains('remove')) {
+        // In create mode we remember photos by FILENAME (that is what the server needs).
+        // In edit mode we remember them by database id.
+        let uploadOrder = [];
+
+        // ---- tiny helpers ------------------------------------------------
+
+        function notify(type, message) {
+          if (window.JpToast && typeof window.JpToast[type] === 'function') {
+            window.JpToast[type](message);
+          } else if (type === 'error') {
+            alert(message);
+          }
+        }
+
+        /**
+         * Call the server and THROW if it did not work, so the screen never shows
+         * a change (new cover, removed photo) that was not really saved.
+         */
+        async function api(url, method, body) {
+          const headers = {
+            'X-CSRF-TOKEN': CFG.csrf,
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          };
+          if (body) headers['Content-Type'] = 'application/json';
+
+          let res;
+          try {
+            res = await fetch(url, {
+              method,
+              headers,
+              body: body ? JSON.stringify(body) : undefined,
+              credentials: 'same-origin',
+            });
+          } catch (e) {
+            throw new Error('Could not reach the server. Check your connection and try again.');
+          }
+
+          let data = null;
+          try { data = await res.json(); } catch (e) { /* no JSON body */ }
+
+          if (!res.ok) {
+            if (res.status === 419) throw new Error('Your session expired. Refresh the page and try again.');
+            if (res.status === 401 || res.status === 403) throw new Error('You are not allowed to do that. Please log in again.');
+            if (res.status === 404) throw new Error('That photo no longer exists. Refresh the page.');
+            throw new Error((data && data.message) || 'Something went wrong (' + res.status + ').');
+          }
+
+          return data || {};
+        }
+
+        function syncOrderInput() {
+          if (orderInput) orderInput.value = uploadOrder.join(',');
+        }
+
+        function thumbByKey(key) {
+          return Array.from(thumbsContainer.children).find(t => t.dataset.key === String(key)) || null;
+        }
+
+        function renderThumb({ key, url, isPrimary }) {
+          const el = document.createElement('div');
+          el.className = 'gallery-thumb' + (isPrimary ? ' is-primary' : '');
+          el.dataset.key = String(key);
+          el.innerHTML =
+            '<img alt="">' +
+            '<div class="thumb-actions">' +
+              '<button type="button" class="thumb-btn star' + (isPrimary ? ' active' : '') + '" title="Set as cover photo">\u2605</button>' +
+              '<button type="button" class="thumb-btn remove" title="Remove">\u2715</button>' +
+            '</div>' +
+            (isPrimary ? '<span class="cover-badge">Cover</span>' : '');
+          el.querySelector('img').src = url;
+          thumbsContainer.appendChild(el);
+          return el;
+        }
+
+        function clearCover() {
+          thumbsContainer.querySelectorAll('.gallery-thumb').forEach(t => {
+            t.classList.remove('is-primary');
+            t.querySelector('.star')?.classList.remove('active');
+            t.querySelector('.cover-badge')?.remove();
+          });
+        }
+
+        function showCover(thumb) {
+          clearCover();
+          thumb.classList.add('is-primary');
+          thumb.querySelector('.star')?.classList.add('active');
+          thumb.insertAdjacentHTML('beforeend', '<span class="cover-badge">Cover</span>');
+        }
+
+        // ---- start-up: show the photos the dish already has (edit) ---------
+
+        if (!isCreate) {
+          (CFG.images || []).forEach(img => renderThumb({ key: img.id, url: img.url, isPrimary: img.isPrimary }));
+        }
+
+        // ---- uploading -----------------------------------------------------
+
+        const dropzone = new Dropzone(zoneEl, {
+          url: CFG.uploadUrl,
+          paramName: 'file',
+          maxFilesize: 4, // MB
+          acceptedFiles: 'image/*',
+          addRemoveLinks: false,
+          // One at a time: two parallel uploads could both be saved as the cover.
+          parallelUploads: 1,
+          headers: { 'X-CSRF-TOKEN': CFG.csrf, 'Accept': 'application/json' },
+          dictDefaultMessage: 'Drop dish photos here or click to upload<br><small class="text-muted">JPG or PNG, up to 4MB each</small>',
+        });
+
+        dropzone.on('success', function (file, response) {
+          if (isCreate) {
+            uploadOrder.push(response.filename);
+            syncOrderInput();
+            const isFirst = thumbsContainer.children.length === 0;
+            renderThumb({ key: response.filename, url: response.url, isPrimary: isFirst });
+          } else {
+            const thumb = renderThumb({ key: response.id, url: response.url, isPrimary: response.is_primary });
+            if (response.is_primary) showCover(thumb);
+          }
+          dropzone.removeFile(file); // we render our own thumb
+        });
+
+        dropzone.on('error', function (file, message, xhr) {
+          let text = 'Upload failed. Please try a smaller image.';
+          if (typeof message === 'string') text = message;
+          else if (message && message.errors && message.errors.file) text = message.errors.file[0];
+          else if (message && message.message) text = message.message;
+          if (xhr && xhr.status === 419) text = 'Your session expired. Refresh the page and try again.';
+          notify('error', text);
+          dropzone.removeFile(file);
+        });
+
+        // ---- set cover / remove -------------------------------------------
+
+        async function setCover(thumb) {
+          if (thumb.classList.contains('is-primary')) return;
+
+          if (isCreate) {
+            // Nothing is saved yet: the first photo in the list becomes the cover.
+            showCover(thumb);
+            uploadOrder = [thumb.dataset.key, ...uploadOrder.filter(f => f !== thumb.dataset.key)];
+            syncOrderInput();
+            return;
+          }
+
+          thumb.classList.add('is-busy');
+          try {
+            await api(CFG.primaryUrl.replace('__ID__', encodeURIComponent(thumb.dataset.key)), 'PATCH');
+            showCover(thumb);                 // only after the server confirmed it
+            notify('success', 'Cover photo updated.');
+          } catch (e) {
+            notify('error', e.message);
+          } finally {
+            thumb.classList.remove('is-busy');
+          }
+        }
+
+        async function removeThumb(thumb) {
           if (!confirm('Remove this photo?')) return;
 
-          @if ($galleryMode === 'create')
-            fetch(`/menu/images/temp/${draftToken}/${key}`, {
-              method: 'DELETE',
-              headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
-            }).then(() => {
-              uploadOrder = uploadOrder.filter(f => f !== key);
-              document.getElementById('image_order').value = uploadOrder.join(',');
-              thumb.remove();
-            });
-          @else
-            fetch(`/menu/images/${key}`, {
-              method: 'DELETE',
-              headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
-            }).then(() => thumb.remove());
-          @endif
-        }
-      });
+          const key = thumb.dataset.key;
+          const wasCover = thumb.classList.contains('is-primary');
 
-      @if ($galleryMode === 'edit')
-        // Drag-to-reorder, persisted immediately.
-        Sortable.create(thumbsContainer, {
-          animation: 150,
-          onEnd: function () {
-            const order = Array.from(thumbsContainer.children).map(el => el.dataset.key);
-            fetch(reorderUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-                'Accept': 'application/json',
-              },
-              body: JSON.stringify({ order }),
-            });
-          },
+          thumb.classList.add('is-busy');
+          try {
+            if (isCreate) {
+              await api(CFG.tempDestroyUrl.replace('__FILE__', encodeURIComponent(key)), 'DELETE');
+              uploadOrder = uploadOrder.filter(f => f !== key);
+              syncOrderInput();
+              thumb.remove();
+              // The first remaining photo becomes the cover when the dish is saved.
+              if (wasCover && uploadOrder.length) {
+                const next = thumbByKey(uploadOrder[0]);
+                if (next) showCover(next);
+              }
+            } else {
+              const data = await api(CFG.destroyUrl.replace('__ID__', encodeURIComponent(key)), 'DELETE');
+              thumb.remove();
+              // The server picks a new cover when the cover is deleted - show it.
+              if (wasCover) {
+                const nextId = data.new_primary_id;
+                const next = nextId ? thumbByKey(nextId) : thumbsContainer.querySelector('.gallery-thumb');
+                if (next) showCover(next);
+              }
+            }
+          } catch (e) {
+            thumb.classList.remove('is-busy');
+            notify('error', e.message);
+          }
+        }
+
+        thumbsContainer.addEventListener('click', function (e) {
+          const thumb = e.target.closest('.gallery-thumb');
+          if (!thumb) return;
+
+          if (e.target.closest('.star'))   { setCover(thumb);   return; }
+          if (e.target.closest('.remove')) { removeThumb(thumb); }
         });
-      @endif
+
+        // ---- drag to reorder (edit mode, saved immediately) ----------------
+
+        if (!isCreate) {
+          Sortable.create(thumbsContainer, {
+            animation: 150,
+            filter: '.thumb-btn',          // pressing a button never starts a drag
+            preventOnFilter: false,
+            delay: 150,                    // on touch screens, press and hold to drag
+            delayOnTouchOnly: true,
+            ghostClass: 'sortable-ghost',
+            onEnd: async function () {
+              const order = Array.from(thumbsContainer.children).map(el => Number(el.dataset.key));
+              try {
+                await api(CFG.reorderUrl, 'POST', { order });
+              } catch (e) {
+                notify('error', 'The new order was not saved: ' + e.message);
+              }
+            },
+          });
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+      } else {
+        boot();
+      }
     })();
   </script>
 @endpush

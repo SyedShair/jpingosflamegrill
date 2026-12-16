@@ -2,14 +2,43 @@
     // Minimum order set in Admin > Settings. 0 = no minimum.
     $minimumOrder = (float) (\App\Models\Setting::current()->minimum_order ?? 0);
     $belowMinimum = $minimumOrder > 0 && round((float) $cartSubtotal, 2) < round($minimumOrder, 2);
+
+    // Company details shown on this page (defaults = Companies House record; see config/business.php).
+    $bizSettings = \App\Models\Setting::current();
+    $bizLegal    = config('business.legal_name', "Jpingo's Flame Grill Limited");
+    $bizTrading  = config('business.trading_name', "Jpingo's Flame Grill");
+    $bizNumber   = config('business.company_number', '13484768');
+    $bizIn       = config('business.registered_in', 'England and Wales');
+    $bizOffice   = config('business.registered_office', '18 Eton Grove, Nottingham, England, NG8 1FT');
+    // Apostrophes are written as a plain ' (not &#039;) so the name reads exactly as registered, even to simple page scanners.
+    $bizHtml     = fn ($v) => htmlspecialchars((string) $v, ENT_NOQUOTES, 'UTF-8');
+
+    // Official card-scheme logos, if you have put them in public/images/cards/ (same files the footer uses).
+    $bizCardLogos = [];
+    foreach (['visa' => 'Visa', 'mastercard' => 'Mastercard', 'amex' => 'American Express'] as $file => $label) {
+        foreach (['svg', 'png'] as $ext) {
+            if (file_exists(public_path("images/cards/{$file}.{$ext}"))) {
+                $bizCardLogos[] = ['src' => asset("images/cards/{$file}.{$ext}"), 'label' => $label];
+                break;
+            }
+        }
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Checkout | {{ config('app.name', 'Restaurant') }}</title>
+    {{-- Safety nets so the checkout is always served securely (lock icon):
+         1) any http:// request is sent to https://   2) any http:// file the page asks for is upgraded to https:// --}}
+    <script>
+        if (location.protocol === 'http:' && !/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+            location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+        }
+    </script>
+    <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
+    <title>Checkout | {{ $bizTrading }}</title>
     <link rel="shortcut icon" href="{{ asset('storefront/assets/images/favicon.ico') }}">
 
     <link rel="stylesheet" href="{{ asset('storefront/assets/css/vendor.min.css') }}">
@@ -652,6 +681,19 @@
             }
         }
 
+        /* Small phones: tighter page, stacked option cards */
+        @media (max-width: 575.98px) {
+            .checkout-page { padding: 28px 0; }
+            .checkout-page .checkout-section-title { font-size: 18px; }
+            .checkout-page .fulfilment-toggle,
+            .checkout-page .payment-toggle { flex-direction: column; gap: 10px; }
+            .checkout-page .form-row { flex-direction: column; gap: 0; }
+            .checkout-page .checkout-actions { flex-direction: column-reverse; align-items: stretch; }
+            .checkout-page .checkout-continue-btn { width: 100%; }
+            .checkout-page .checkout-return-link { text-align: center; }
+            .checkout-page .order-summary { padding: 20px; }
+        }
+
         /* =========================================================
            FULL-SCREEN PRELOADER
         ========================================================== */
@@ -714,14 +756,536 @@
             .page-preloader .pp-spinner { animation-duration: 2.4s; }
             .page-preloader { transition: none; }
         }
+
+        /* =========================================================
+           CARD PAYMENT MODAL (Dojo): centred card on desktop,
+           bottom sheet on phones
+        ========================================================== */
+
+        .checkout-page #checkout-info-form.is-locked {
+            pointer-events: none;
+        }
+
+        .cm {
+            --green: #1a9c5c;
+            --green-dark: #148048;
+            --charcoal: #1A1A1A;
+            --line: #e5e5e5;
+            --muted: #6b7280;
+            --error: #b22b40;
+            position: fixed;
+            inset: 0;
+            z-index: 8000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(20, 16, 14, .55);
+            -webkit-backdrop-filter: blur(6px);
+            backdrop-filter: blur(6px);
+        }
+
+        .cm.is-open {
+            display: flex;
+            animation: cm-fade .25s ease;
+        }
+
+        .cm-dialog {
+            width: 100%;
+            max-width: 480px;
+            max-height: 92vh;
+            max-height: 92dvh;
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+            outline: none;
+            animation: cm-pop .32s cubic-bezier(.2, .8, .2, 1);
+        }
+
+        .cm-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 20px;
+            color: #fff;
+            background: linear-gradient(135deg, #1A1A1A, #2c2c2c);
+        }
+
+        .cm-icon {
+            flex: 0 0 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--green);
+            color: #fff;
+            font-size: 15px;
+        }
+
+        .cm-head-text { flex: 1; min-width: 0; }
+        .cm-title { font-size: 16px; font-weight: 700; line-height: 1.2; }
+        .cm-sub { font-size: 12px; color: rgba(255, 255, 255, .65); margin-top: 2px; }
+
+        .cm-close {
+            flex: 0 0 36px;
+            height: 36px;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .12);
+            color: #fff;
+            font-size: 15px;
+            cursor: pointer;
+            transition: background .2s ease;
+        }
+
+        .cm-close:hover:not(:disabled) { background: rgba(255, 255, 255, .24); }
+        .cm-close:disabled { opacity: .4; cursor: not-allowed; }
+
+        .cm-amount {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            padding: 16px 22px;
+            background: #f0f9f4;
+            border-bottom: 1px solid #cdeadb;
+            color: #146c40;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .cm-amount strong {
+            font-size: 26px;
+            color: var(--charcoal);
+            letter-spacing: -.01em;
+        }
+
+        .cm-body {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 20px 22px 8px;
+        }
+
+        .cm #dojo-card {
+            min-height: 130px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 14px;
+        }
+
+        .cm-errors {
+            color: var(--error);
+            font-size: 13px;
+            margin-top: 10px;
+            min-height: 4px;
+        }
+
+        .cm-errors ul { margin: 0; padding-left: 18px; }
+
+        .cm-foot {
+            padding: 14px 22px calc(18px + env(safe-area-inset-bottom, 0px));
+            background: #fafafa;
+            border-top: 1px solid var(--line);
+        }
+
+        .cm-pay {
+            width: 100%;
+            height: 52px;
+            border: 0;
+            border-radius: 12px;
+            background: var(--green);
+            color: #fff;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: .02em;
+            cursor: pointer;
+            transition: background .2s ease, transform .1s ease;
+        }
+
+        .cm-pay:hover:not(:disabled) { background: var(--green-dark); }
+        .cm-pay:active:not(:disabled) { transform: scale(.99); }
+        .cm-pay:disabled { opacity: .6; cursor: not-allowed; }
+
+        .cm-edit {
+            display: block;
+            margin: 10px auto 0;
+            padding: 8px 12px;
+            background: none;
+            border: 0;
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .cm-edit:hover:not(:disabled) { color: var(--charcoal); }
+        .cm-edit:disabled { opacity: .4; cursor: not-allowed; }
+
+        .cm-note {
+            margin: 8px 0 0;
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .cm-note i { color: var(--green); margin-right: 4px; }
+
+        body.cm-lock { overflow: hidden; }
+
+        @keyframes cm-fade { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes cm-pop { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+        @keyframes cm-sheet { from { transform: translateY(100%); } to { transform: none; } }
+
+        /* Phones: bottom sheet */
+        @media (max-width: 575.98px) {
+            .cm { align-items: flex-end; padding: 0; }
+
+            .cm-dialog {
+                max-width: none;
+                max-height: 94vh;
+                max-height: 94dvh;
+                border-radius: 20px 20px 0 0;
+                animation: cm-sheet .35s cubic-bezier(.2, .8, .2, 1);
+            }
+
+            .cm-head { padding: 16px; }
+            .cm-amount { padding: 14px 18px; }
+            .cm-amount strong { font-size: 24px; }
+            .cm-body { padding: 16px 18px 6px; }
+            .cm-foot { padding-left: 18px; padding-right: 18px; }
+        }
+
+        /* Short landscape phones: full screen */
+        @media (max-height: 520px) {
+            .cm { align-items: stretch; padding: 0; }
+
+            .cm-dialog {
+                max-height: 100vh;
+                max-height: 100dvh;
+                border-radius: 0;
+                max-width: none;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .cm.is-open, .cm-dialog { animation: none; }
+        }
+
+        /* Toasts always sit above the payment window and its blurred backdrop,
+           whatever the cached toast file says. */
+        .jpt-wrap { z-index: 2147483000 !important; }
+
+        /* While the bank's 3D Secure / OTP screen is open, our payment window
+           stays visible behind it (the bank screen is raised above it by the
+           script below), so verification feels like part of the same window. */
+        .cm.is-processing { z-index: 1000; }
+
+        /* The bank's 3D Secure / OTP screen is added to the page by Dojo, at the
+           bottom of the page, and its contents belong to Dojo/the bank so they
+           can't be restyled. The script tags it, and here it is shown as the
+           lower part of a branded panel: our own title bar sits on top of it,
+           in the same spot as the payment window (bottom sheet on phones). */
+        :root {
+            --bank-w: min(480px, calc(100vw - 32px));
+            --bank-h: min(640px, calc(100vh - 32px));
+            --bank-hh: 104px;
+        }
+
+        @supports (height: 100dvh) {
+            :root { --bank-h: min(640px, calc(100dvh - 32px)); }
+        }
+
+        .jp-bank-screen {
+            display: none !important;
+            position: fixed !important;
+            z-index: 2147482000 !important;
+            left: calc(50% - var(--bank-w) / 2) !important;
+            top: calc(50% - var(--bank-h) / 2 + var(--bank-hh)) !important;
+            right: auto !important;
+            bottom: auto !important;
+            transform: none !important;
+            width: var(--bank-w) !important;
+            height: calc(var(--bank-h) - var(--bank-hh)) !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            border: 0 !important;
+            border-radius: 0 0 20px 20px !important;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .45) !important;
+            overflow: auto !important;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .jp-bank-screen.jp-bank-ready { display: block !important; }
+
+        .jp-bank-screen iframe {
+            display: block !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            border: 0 !important;
+            background: #fff;
+        }
+
+        .bank-head {
+            display: none;
+            position: fixed;
+            left: calc(50% - var(--bank-w) / 2);
+            top: calc(50% - var(--bank-h) / 2);
+            width: var(--bank-w);
+            height: var(--bank-hh);
+            box-sizing: border-box;
+            flex-direction: column;
+            overflow: hidden;
+            border-radius: 20px 20px 0 0;
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
+        }
+
+        .bank-head-top {
+            flex: 1 1 auto;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 20px;
+            color: #fff;
+            background: linear-gradient(135deg, #1A1A1A, #2c2c2c);
+        }
+
+        .bank-head-top .cm-head-text { flex: 1; min-width: 0; }
+        .bank-head-top strong { font-size: 20px; letter-spacing: -.01em; white-space: nowrap; }
+
+        .bank-head-strip {
+            flex: 0 0 38px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 20px;
+            background: #f0f9f4;
+            border-bottom: 1px solid #cdeadb;
+            color: #146c40;
+            font-size: 12.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .cm.is-verifying .bank-head { display: flex; }
+
+        .cm.is-verifying .cm-dialog {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        @media (max-width: 575.98px) {
+            :root {
+                --bank-w: 100vw;
+                --bank-h: min(92vh, 680px);
+                --bank-hh: 98px;
+            }
+
+            @supports (height: 100dvh) {
+                :root { --bank-h: min(92dvh, 680px); }
+            }
+
+            .jp-bank-screen {
+                left: 0 !important;
+                top: auto !important;
+                bottom: 0 !important;
+                border-radius: 0 !important;
+            }
+
+            .bank-head {
+                left: 0;
+                top: auto;
+                bottom: calc(var(--bank-h) - var(--bank-hh));
+            }
+
+            .bank-head-top,
+            .bank-head-strip { padding-left: 16px; padding-right: 16px; }
+
+            .bank-head-top strong { font-size: 18px; }
+        }
+
+        /* Dojo's card fields use the full width of the window */
+        .cm #dojo-card iframe { width: 100% !important; max-width: 100% !important; }
+
+        @media (max-width: 575.98px) {
+            .jp-bank-screen {
+                top: auto !important;
+                bottom: 0 !important;
+                left: 0 !important;
+                transform: none !important;
+                width: 100vw !important;
+                height: min(92vh, 680px) !important;
+                height: min(92dvh, 680px) !important;
+                border-radius: 20px 20px 0 0 !important;
+            }
+        }
+
+        /* Google address suggestions under the Delivery Address box */
+        .checkout-page .addr-wrap { position: relative; }
+
+        .checkout-page .addr-suggest {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: calc(100% - 4px);
+            z-index: 30;
+            margin: 0;
+            padding: 6px;
+            list-style: none;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, .14);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .checkout-page .addr-suggest li {
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            line-height: 1.35;
+            color: var(--charcoal);
+        }
+
+        .checkout-page .addr-suggest li small {
+            display: block;
+            font-weight: 400;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .checkout-page .addr-suggest li:hover,
+        .checkout-page .addr-suggest li.is-active { background: #f0f9f4; }
+
+        .checkout-page .addr-suggest li.addr-powered {
+            cursor: default;
+            background: none;
+            text-align: right;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--muted);
+            padding: 4px 8px 0;
+        }
+
+        /* =========================================================
+           SECURE BAR + COMPANY DETAILS (payment-provider review)
+        ========================================================== */
+
+        .secure-bar {
+            background: #1A1A1A;
+            color: #fff;
+        }
+
+        .secure-bar .container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+        }
+
+        .secure-bar-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            color: #fff;
+            font-weight: 700;
+            font-size: 16px;
+            text-decoration: none;
+        }
+
+        .secure-bar-brand img { max-height: 34px; width: auto; }
+
+        .secure-bar-lock {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #9be3b6;
+            white-space: nowrap;
+        }
+
+        .checkout-page .checkout-legal {
+            margin-top: 22px;
+            font-size: 12.5px;
+            line-height: 1.7;
+            color: var(--muted);
+        }
+
+        .checkout-page .checkout-legal strong { color: var(--charcoal); }
+
+        .checkout-page .checkout-secure-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            font-size: 12.5px;
+            color: var(--muted);
+        }
+
+        .checkout-page .checkout-secure-line i { color: var(--green); }
+
+        .checkout-page .checkout-cards {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin: 16px 0 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .checkout-page .checkout-cards li {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 58px;
+            height: 38px;
+            padding: 5px 7px;
+            background: #fff;
+            border: 1px solid var(--line);
+            border-radius: 6px;
+        }
+
+        .checkout-page .checkout-cards img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+        @media (max-width: 575.98px) {
+            .secure-bar-brand { font-size: 14px; }
+            .secure-bar-lock { font-size: 12px; }
+        }
     </style>
 </head>
 <body>
 
+<div class="secure-bar">
+    <div class="container">
+        <a href="{{ url('/') }}" class="secure-bar-brand">
+            @if ($bizSettings->logo)
+                <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($bizSettings->logo) }}" alt="{!! $bizHtml($bizTrading) !!}">
+            @endif
+            <span>{!! $bizHtml($bizTrading) !!}</span>
+        </a>
+        <span class="secure-bar-lock"><i class="fa fa-lock"></i> Secure checkout</span>
+    </div>
+</div>
+
 <div class="section checkout-page">
     <div class="container">
-
-     
 
         <div class="row">
 
@@ -838,7 +1402,11 @@
                             </div>
                         </div>
 
-                        <input type="text" id="checkout-address" class="form-control" placeholder="Delivery Address" value="{{ $customer->address ?? '' }}">
+                        {{-- Address search (Google Places): suggestions appear as the customer types --}}
+                        <div class="addr-wrap">
+                            <input type="text" id="checkout-address" class="form-control" placeholder="Delivery Address" autocomplete="off" value="{{ $customer->address ?? '' }}">
+                            <ul class="addr-suggest" id="addr-suggest" role="listbox" hidden></ul>
+                        </div>
                         <div class="field-error" id="checkout-address-error"></div>
                         <div class="field-hint">*kindly add your complete address in above field</div>
 
@@ -943,10 +1511,9 @@
 
                     {{-- =================================================
                          PAYMENT METHOD
-                         Card is visible but disabled — no gateway wired
-                         up yet. Only Cash on Delivery is selectable, and
-                         it's checked by default so the field is always
-                         valid without the user having to touch it.
+                         Cash on Delivery is checked by default so the
+                         field is always valid. Card opens the secure
+                         Dojo payment window after "Continue to Payment".
                     ================================================== --}}
 
                     <div class="checkout-section-title">Payment Method</div>
@@ -965,14 +1532,13 @@
                         </div>
 
                         <div class="payment-option">
-                            <input type="radio" name="payment-method" id="payment-card" value="card" disabled>
+                            <input type="radio" name="payment-method" id="payment-card" value="card">
                             <label for="payment-card">
                                 <span class="payment-option-title">
                                     <i class="fa fa-credit-card"></i>
                                     Card
-                                    <span class="payment-option-badge">Coming Soon</span>
                                 </span>
-                                <span class="payment-option-sub">Online card payment isn't available yet</span>
+                                <span class="payment-option-sub">Pay securely online with your debit or credit card</span>
                             </label>
                         </div>
 
@@ -1001,10 +1567,30 @@
                 </form>
 
                 <ul class="checkout-footer-policies">
-                    <li><a href="javascript:void(0)">Refund policy</a></li>
-                    <li><a href="javascript:void(0)">Privacy policy</a></li>
-                    <li><a href="javascript:void(0)">Terms of service</a></li>
+                    <li><a href="{{ url('/refund-policy') }}" target="_blank" rel="noopener">Refund policy</a></li>
+                    <li><a href="{{ url('/privacy-policy') }}" target="_blank" rel="noopener">Privacy policy</a></li>
+                    <li><a href="{{ url('/terms-and-conditions') }}" target="_blank" rel="noopener">Terms and conditions</a></li>
+                    <li><a href="{{ url('/contact') }}" target="_blank" rel="noopener">Contact us</a></li>
                 </ul>
+
+                <div class="checkout-secure-line">
+                    <i class="fa fa-lock"></i>
+                    <span>Card payments are processed securely by Dojo. We never see or store your card details.</span>
+                </div>
+
+                @if (count($bizCardLogos))
+                    <ul class="checkout-cards" aria-label="Accepted payment cards">
+                        @foreach ($bizCardLogos as $logo)
+                            <li title="{{ $logo['label'] }}"><img src="{{ $logo['src'] }}" alt="{{ $logo['label'] }}" loading="lazy"></li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                <p class="checkout-legal">
+                    <strong>{!! $bizHtml($bizLegal) !!}</strong>@if (strcasecmp($bizTrading, $bizLegal) !== 0), trading as {!! $bizHtml($bizTrading) !!}@endif.
+                    @if ($bizNumber) Registered in {{ $bizIn }}, company no. {{ $bizNumber }}. @endif
+                    @if ($bizOffice) Registered office: {{ $bizOffice }}. @endif
+                </p>
 
             </div>
 
@@ -1108,6 +1694,64 @@
 </div>
 
 {{-- =========================================================
+     CARD PAYMENT MODAL (Dojo)
+     Opens after "Continue to Payment" when Card is chosen.
+     Centred card on desktop, bottom sheet on phones.
+========================================================== --}}
+<div class="cm" id="card-panel" role="dialog" aria-modal="true" aria-labelledby="cm-title" aria-hidden="true">
+    <div class="cm-dialog" tabindex="-1">
+
+        <div class="cm-head">
+            <div class="cm-icon"><i class="fa fa-lock"></i></div>
+            <div class="cm-head-text">
+                <div class="cm-title" id="cm-title">Secure card payment</div>
+                <div class="cm-sub" id="cm-order">Powered by Dojo</div>
+            </div>
+            <button type="button" class="cm-close" id="card-close-btn" aria-label="Close and edit details">
+                <i class="fa fa-times"></i>
+            </button>
+        </div>
+
+        <div class="cm-amount">
+            <span>Total to pay</span>
+            <strong id="cm-amount">£0.00</strong>
+        </div>
+
+        <div class="cm-body">
+            <div id="dojo-card"></div>
+            <div id="card-errors" class="cm-errors" role="alert"></div>
+        </div>
+
+        <div class="cm-foot">
+            <button type="button" id="card-pay-btn" class="cm-pay">Pay</button>
+            <button type="button" id="card-edit-btn" class="cm-edit">Edit details</button>
+            <p class="cm-note">
+                <i class="fa fa-shield-alt"></i>
+                Your card details go straight into Dojo's secure box and never touch our server.
+            </p>
+        </div>
+
+    </div>
+
+    {{-- Title bar for the bank's verification (OTP / 3D Secure) screen.
+         Shown only while that screen is open; it sits on top of it. --}}
+    <div class="bank-head" aria-hidden="true">
+        <div class="bank-head-top">
+            <div class="cm-icon"><i class="fa fa-shield-alt"></i></div>
+            <div class="cm-head-text">
+                <div class="cm-title">Verify your payment</div>
+                <div class="cm-sub">Enter the code from your bank to finish</div>
+            </div>
+            <strong id="bank-amount">£0.00</strong>
+        </div>
+        <div class="bank-head-strip">
+            <i class="fa fa-lock"></i>
+            <span>Paying {!! $bizHtml($bizTrading) !!} · <span id="bank-order"></span></span>
+        </div>
+    </div>
+</div>
+
+{{-- =========================================================
      FULL-SCREEN PRELOADER
 ========================================================== --}}
 <div class="page-preloader" id="checkout-preloader" role="status" aria-live="polite" aria-hidden="true">
@@ -1118,6 +1762,7 @@
 
 <script src="{{ asset('storefront/assets/js/vendor.min.js') }}"></script>
 <script src="{{ asset('storefront/assets/js/plugins.min.js') }}"></script>
+<script src="{{ asset('js/jpingos-toast.js') }}?v={{ @filemtime(public_path('js/jpingos-toast.js')) ?: 1 }}"></script>
 
 <script>
 (function ($) {
@@ -1328,6 +1973,7 @@
             deliveryAvailable = true;
             currentDeliveryFee = null;
             clearZipcodeResult();
+            hideAddressPicker();
             $continueBtn.prop('disabled', false);
             updateSummaryTotals();
             return Promise.resolve();
@@ -1371,6 +2017,13 @@
 
             $continueBtn.prop('disabled', fulfilmentMethod() === 'delivery' && !deliveryAvailable);
             updateSummaryTotals();
+
+            // Deliverable postcode: offer the list of addresses to pick from
+            if (deliveryAvailable && fulfilmentMethod() === 'delivery') {
+                loadAddresses(postcode);
+            } else {
+                hideAddressPicker();
+            }
         })
         .catch(() => {
             if (seq !== checkSeq) return;
@@ -1387,6 +2040,215 @@
 
         return pendingPromise;
     }
+
+    /* =========================================================
+        ADDRESS SEARCH (Google Places)
+        After a valid, deliverable postcode, the Delivery Address box
+        suggests real addresses near that postcode as the customer
+        types a house number or street. Picking one fills the address
+        (and flat number). If Google is unavailable the box simply
+        works as a normal text field.
+    ========================================================== */
+
+    const GMAPS_KEY = @json(config('services.google_maps.key'));
+    const $addrInput = $('#checkout-address');
+    const $addrList = $('#addr-suggest');
+
+    let gPlaces = null;
+    let gGeocoder = null;
+    let gReady = null;
+    let addrCenter = null;          // {lat, lng} of the entered postcode
+    let addrPostcodeKey = null;
+    let addrToken = null;           // one billing session per address picked
+    let geoSeq = 0;
+    let searchSeq = 0;
+    let addrTimer = null;
+    let addrItems = [];
+    let addrActive = -1;
+    let addrFilling = false;
+
+    function loadGoogle() {
+        if (gReady) return gReady;
+
+        gReady = new Promise(function (resolve, reject) {
+            if (window.google && google.maps && google.maps.importLibrary) { resolve(); return; }
+            if (!GMAPS_KEY) { reject(new Error('No Google Maps key set')); return; }
+
+            window.__jpGmapsReady = resolve;
+            const s = document.createElement('script');
+            s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(GMAPS_KEY) + '&loading=async&v=weekly&callback=__jpGmapsReady';
+            s.async = true;
+            s.onerror = function () { reject(new Error('Google Maps failed to load')); };
+            document.head.appendChild(s);
+        }).then(function () {
+            return Promise.all([google.maps.importLibrary('places'), google.maps.importLibrary('geocoding')]);
+        }).then(function (libs) {
+            gPlaces = libs[0];
+            gGeocoder = new libs[1].Geocoder();
+        });
+
+        gReady.catch(function () { gReady = null; });
+        return gReady;
+    }
+
+    function closeAddrList() {
+        $addrList.attr('hidden', true).empty();
+        addrItems = [];
+        addrActive = -1;
+    }
+
+    function hideAddressPicker() {
+        geoSeq++;
+        searchSeq++;
+        addrCenter = null;
+        addrPostcodeKey = null;
+        closeAddrList();
+    }
+
+    /* Called once a postcode is confirmed deliverable: find its location so suggestions are local. */
+    function loadAddresses(postcode) {
+        const key = normalisePostcode(postcode);
+
+        if (key === addrPostcodeKey && addrCenter) {
+            return;
+        }
+
+        addrPostcodeKey = key;
+        addrCenter = null;
+        const seq = ++geoSeq;
+
+        loadGoogle().then(function () {
+            return gGeocoder.geocode({ address: postcode, componentRestrictions: { country: 'GB' } });
+        }).then(function (res) {
+            if (seq !== geoSeq) return;
+
+            const loc = res.results && res.results[0] && res.results[0].geometry.location;
+
+            if (loc) {
+                addrCenter = { lat: loc.lat(), lng: loc.lng() };
+                $addrInput.attr('placeholder', 'Start typing your house number or street');
+            }
+        }).catch(function () { /* silent: the customer just types the address */ });
+    }
+
+    function searchAddresses(q) {
+        const seq = ++searchSeq;
+
+        if (!addrToken) {
+            addrToken = new gPlaces.AutocompleteSessionToken();
+        }
+
+        gPlaces.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+            input: q + ' ' + $zipcode.val().trim(),
+            sessionToken: addrToken,
+            includedRegionCodes: ['gb'],
+            locationBias: { center: addrCenter, radius: 2000 }
+        }).then(function (r) {
+            if (seq !== searchSeq) return;
+
+            addrItems = ((r && r.suggestions) || []).filter(function (s) { return s.placePrediction; }).slice(0, 8);
+
+            if (!addrItems.length) { closeAddrList(); return; }
+
+            $addrList.empty();
+
+            addrItems.forEach(function (s, i) {
+                const p = s.placePrediction;
+                const main = p.mainText ? p.mainText.text : p.text.text;
+                const sub = p.secondaryText ? p.secondaryText.text : '';
+                const $li = $('<li role="option">').attr('data-i', i).text(main);
+                if (sub) { $('<small>').text(sub).appendTo($li); }
+                $addrList.append($li);
+            });
+
+            $addrList.append($('<li class="addr-powered" aria-hidden="true">').text('Powered by Google'));
+            addrActive = -1;
+            $addrList.removeAttr('hidden');
+        }).catch(function () {
+            if (seq === searchSeq) closeAddrList();
+        });
+    }
+
+    function pickAddress(i) {
+        const item = addrItems[i];
+
+        if (!item) return;
+
+        const place = item.placePrediction.toPlace();
+
+        place.fetchFields({ fields: ['addressComponents', 'formattedAddress'] }).then(function () {
+            const comps = place.addressComponents || [];
+            const part = function (type) {
+                const c = comps.find(function (x) { return x.types.indexOf(type) !== -1; });
+                return c ? c.longText : '';
+            };
+
+            const street = [part('street_number'), part('route')].filter(Boolean).join(' ');
+            let line = [part('premise'), street].filter(Boolean).join(', ');
+
+            if (!line) {
+                line = String(place.formattedAddress || '').replace(/,\s*UK$/i, '');
+            }
+
+            addrFilling = true;
+            $addrInput.val(line).trigger('input');
+            addrFilling = false;
+
+            const flat = part('subpremise');
+            if (flat) { $('#checkout-apartment').val(flat); }
+
+            // If Google places the address in a different full postcode, use it so the delivery fee is right.
+            const pc = part('postal_code');
+            if (ukPostcodeRegex.test(pc) && normalisePostcode(pc) !== normalisePostcode($zipcode.val())) {
+                $zipcode.val(pc).trigger('change');
+                if (window.JpToast) { JpToast.info('Postcode updated to ' + pc + ' to match your address.', 'Postcode updated', 4500); }
+            }
+
+            addrToken = null;       // this billing session is finished
+            closeAddrList();
+        }).catch(function () {
+            closeAddrList();
+        });
+    }
+
+    $addrInput.on('input', function () {
+        if (addrFilling) return;
+
+        clearTimeout(addrTimer);
+        const q = $addrInput.val().trim();
+
+        if (q.length < 2 || !addrCenter || !gPlaces || fulfilmentMethod() !== 'delivery') {
+            closeAddrList();
+            return;
+        }
+
+        addrTimer = setTimeout(function () { searchAddresses(q); }, 250);
+    });
+
+    $addrInput.on('keydown', function (e) {
+        const $items = $addrList.find('li[data-i]');
+
+        if ($addrList.attr('hidden') || !$items.length) return;
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            addrActive = (addrActive + (e.key === 'ArrowDown' ? 1 : -1) + $items.length) % $items.length;
+            $items.removeClass('is-active').eq(addrActive).addClass('is-active');
+        } else if (e.key === 'Enter' && addrActive > -1) {
+            e.preventDefault();
+            pickAddress(parseInt($items.eq(addrActive).attr('data-i'), 10));
+        } else if (e.key === 'Escape') {
+            closeAddrList();
+        }
+    });
+
+    // mousedown (not click) so the choice lands before the input loses focus
+    $addrList.on('mousedown', 'li[data-i]', function (e) {
+        e.preventDefault();
+        pickAddress(parseInt($(this).attr('data-i'), 10));
+    });
+
+    $addrInput.on('blur', function () { setTimeout(closeAddrList, 150); });
 
     // Typing, pasting and browser autofill
     let zipTimer;
@@ -1739,14 +2601,312 @@
             return response.json();
         })
         .then(function (data) {
+            // Card: order saved but NOT paid yet - open the card payment window.
+            if (data.requires_payment) {
+                hidePreloader();
+                openCardPanel(data);
+                return;
+            }
+
             $preloaderText.text('Order confirmed — taking you to your receipt…');
             window.location.href = data.confirmation_url;
         })
         .catch(function (error) {
             hidePreloader();
-            alert(error.message);
+            notifyError(error.message);
             $continueBtn.prop('disabled', false).text(originalLabel);
         });
+    });
+
+    /* =========================================================
+        TOASTS (fall back to alert if the toast file is missing)
+    ========================================================== */
+
+    function notifyError(message, title) {
+        if (window.JpToast) { JpToast.error(message, title || 'Something went wrong', 8000); } else { alert(message); }
+    }
+
+    function notifySuccess(message, title) {
+        if (window.JpToast) { JpToast.success(message, title); }
+    }
+
+    /* =========================================================
+        CARD PAYMENT MODAL (Dojo)
+        1. "Continue to Payment" saves the order as awaiting_payment
+        2. The payment window opens (form locked behind it)
+        3. "Pay" -> Dojo takes the payment -> server asks Dojo if it
+           really succeeded -> receipt page
+    ========================================================== */
+
+    const $cardPanel = $('#card-panel');
+    const $cardPayBtn = $('#card-pay-btn');
+    const $cardEditBtn = $('#card-edit-btn, #card-close-btn');
+    const $cardErrors = $('#card-errors');
+    const csrf = () => $('meta[name="csrf-token"]').attr('content');
+
+    let dojoCard = null;
+    let cardCtx = null;
+    let dojoScriptPromise = null;
+    let lastFocus = null;
+
+    function loadDojoScript() {
+        if (window.Dojo) return Promise.resolve();
+        if (dojoScriptPromise) return dojoScriptPromise;
+
+        // Dojo requires this file to be loaded straight from their CDN.
+        dojoScriptPromise = new Promise(function (resolve, reject) {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.dojo.tech/payments/v1/client.js';
+            s.onload = resolve;
+            s.onerror = function () {
+                dojoScriptPromise = null;
+                reject(new Error('Could not load the secure card form. Please check your connection and try again.'));
+            };
+            document.head.appendChild(s);
+        });
+
+        return dojoScriptPromise;
+    }
+
+    function lockForm(on) {
+        $('#checkout-info-form').toggleClass('is-locked', on)
+            .find('input, select, textarea').prop('disabled', on);
+        $('#coupon-code, #coupon-apply-btn').prop('disabled', on);
+    }
+
+    function showCardErrors(errors) {
+        $cardErrors.empty();
+
+        if (errors && errors.length) {
+            const $ul = $('<ul>');
+            errors.forEach(function (e) { $('<li>').text(e.message).appendTo($ul); });
+            $cardErrors.append($ul);
+        }
+    }
+
+    /* The bank's 3D Secure / OTP screen is added to the page by Dojo's script,
+       at the bottom of the page. Tag whatever Dojo adds so the CSS above shows
+       it as a panel in the same spot as our payment window. */
+    let bankObserver = null;
+
+    function hasBankContent(el) {
+        return el.tagName === 'IFRAME'
+            || !!el.querySelector('iframe, form, input, button')
+            || el.textContent.trim().length > 0;
+    }
+
+    function tagBankScreen(node) {
+        if (node.nodeType !== 1) return;
+
+        const tag = node.tagName;
+
+        if (node.id === 'card-panel' || node.id === 'checkout-preloader'
+            || node.classList.contains('jpt-wrap') || node.classList.contains('cm')
+            || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') {
+            return;
+        }
+
+        node.classList.add('jp-bank-screen');
+    }
+
+    /* Show a tagged panel only while it really holds the bank's screen. */
+    function syncBankScreens() {
+        let any = false;
+
+        document.querySelectorAll('.jp-bank-screen').forEach(function (el) {
+            const ready = hasBankContent(el);
+            el.classList.toggle('jp-bank-ready', ready);
+            any = any || ready;
+        });
+
+        $cardPanel.toggleClass('is-verifying', any);
+    }
+
+    function watchForBankScreen(on) {
+        if (bankObserver) { bankObserver.disconnect(); bankObserver = null; }
+
+        if (!on) {
+            $cardPanel.removeClass('is-verifying');
+            return;
+        }
+
+        bankObserver = new MutationObserver(function (muts) {
+            muts.forEach(function (m) {
+                if (m.target === document.body) { m.addedNodes.forEach(tagBankScreen); }
+            });
+            syncBankScreens();
+        });
+        bankObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    function openModal() {
+        lastFocus = document.activeElement;
+        $cardPanel.addClass('is-open').attr('aria-hidden', 'false');
+        $('body').addClass('cm-lock');
+        setTimeout(function () { $cardPanel.find('.cm-dialog')[0].focus(); }, 60);
+    }
+
+    function closeModal() {
+        $cardPanel.removeClass('is-open is-processing').attr('aria-hidden', 'true');
+        watchForBankScreen(false);
+        $('body').removeClass('cm-lock');
+        if (lastFocus && lastFocus.focus) { lastFocus.focus(); }
+    }
+
+    // Escape closes the window, unless a payment is being processed
+    $(document).on('keydown', function (e) {
+        if (e.key === 'Escape' && $cardPanel.hasClass('is-open') && !$('#card-edit-btn').prop('disabled')) {
+            discardUnpaidOrder();
+        }
+    });
+
+    function openCardPanel(data) {
+        cardCtx = data;
+
+        loadDojoScript().then(function () {
+            lockForm(true);
+
+            $cardErrors.empty();
+            $('#dojo-card').empty();
+            $cardPayBtn.prop('disabled', false).text('Pay ' + data.amount_display);
+            $cardEditBtn.prop('disabled', false);
+
+            watchForBankScreen(true);
+
+            dojoCard = new Dojo.Payment({
+                paymentDetails: { paymentToken: data.client_secret },
+                containerId: 'dojo-card',
+                fontCss: ['https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&display=swap'],
+                styles: {
+                    base: {
+                        fontFamily: 'Poppins, system-ui, sans-serif',
+                        fontSize: '15px',
+                        color: '#1A1A1A',
+                        backgroundColor: '#ffffff',
+                        padding: '12px 14px',
+                        border: '1px solid #e5e5e5',
+                        borderRadius: '8px',
+                        width: '100%',
+                        boxSizing: 'border-box'
+                    }
+                }
+            }, showCardErrors);
+
+            $('#cm-amount').text(data.amount_display);
+            $('#bank-amount').text(data.amount_display);
+            $('#bank-order').text('Order ' + data.order_number);
+            $('#cm-order').text('Order ' + data.order_number);
+            openModal();
+
+            if (window.JpToast) {
+                JpToast.info('Your order is saved. Enter your card details to pay ' + data.amount_display + '.', 'Almost there', 5000);
+            }
+        }).catch(function (err) {
+            notifyError(err.message);
+            discardUnpaidOrder();
+        });
+    }
+
+    /* "Edit details" / X / Escape (or a failure before the card box opened): drop the unpaid order, unlock the form. */
+    function discardUnpaidOrder() {
+        const cancelUrl = cardCtx && cardCtx.cancel_url;
+
+        closeModal();
+        $('#dojo-card').empty();
+        showCardErrors(null);
+        dojoCard = null;
+        cardCtx = null;
+
+        lockForm(false);
+        $continueBtn.show().prop('disabled', false).text('Continue to Payment');
+        applyFulfilmentMethod();
+
+        if (cancelUrl) {
+            fetch(cancelUrl, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() } });
+        }
+    }
+
+    function enablePay() {
+        $cardPanel.removeClass('is-processing');
+        $cardPayBtn.prop('disabled', false).text('Pay ' + (cardCtx ? cardCtx.amount_display : ''));
+        $cardEditBtn.prop('disabled', false);
+    }
+
+    $cardEditBtn.on('click', discardUnpaidOrder);
+
+    $cardPayBtn.on('click', function () {
+        if (!dojoCard || !cardCtx) return;
+
+        $cardPayBtn.prop('disabled', true).text('Verifying with your bank…');
+        $cardEditBtn.prop('disabled', true);
+        showCardErrors(null);
+
+        // Let the bank's 3D Secure / OTP screen show on top of everything
+        $cardPanel.addClass('is-processing');
+
+        dojoCard.executePayment()
+            .then(function () { confirmPayment(0); })
+            .catch(function (err) {
+                enablePay();
+                const msg = typeof err === 'string' ? err : (err && err.message);
+
+                if (msg) {
+                    $('<div>').text(msg).appendTo($cardErrors.empty());
+                }
+                notifyError(msg || 'The payment was not completed. You have not been charged — please check your card details.', 'Payment not completed');
+            });
+    });
+
+    /* Ask OUR server (which asks Dojo) whether the money really arrived. Never trust the browser alone. */
+    function confirmPayment(attempt) {
+        showPreloader('Confirming your payment…');
+
+        fetch(cardCtx.confirm_url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf() },
+            body: JSON.stringify({ order_number: cardCtx.order_number })
+        })
+        .then(function (res) { return res.json().then(function (d) { return { ok: res.ok, d: d }; }); })
+        .then(function (r) {
+            const d = r.d || {};
+
+            if (d.status === 'paid') {
+                const url = d.confirmation_url;
+                cardCtx = null;                                   // stops the "leave page?" warning
+                $preloaderText.text('Payment received — taking you to your receipt…');
+                notifySuccess('Payment received. Thank you!', 'Paid');
+                setTimeout(function () { window.location.href = url; }, 900);
+                return;
+            }
+
+            if (d.status === 'pending' && attempt < 4) {
+                setTimeout(function () { confirmPayment(attempt + 1); }, 2000);
+                return;
+            }
+
+            hidePreloader();
+            enablePay();
+
+            if (d.status === 'unpaid') {
+                notifyError(d.message || 'The payment was not completed. You have not been charged.', 'Payment not completed');
+            } else {
+                notifyError('We could not confirm your payment yet. If your bank shows a charge, your order will appear shortly — please do not pay again.', 'Still checking');
+            }
+        })
+        .catch(function () {
+            if (attempt < 4) {
+                setTimeout(function () { confirmPayment(attempt + 1); }, 2000);
+                return;
+            }
+            hidePreloader();
+            enablePay();
+            notifyError('We could not reach the server to confirm your payment. If your bank shows a charge, your order will appear shortly — please do not pay again.', 'Still checking');
+        });
+    }
+
+    // Don't let a customer close the tab by accident while a card order is open.
+    window.addEventListener('beforeunload', function (e) {
+        if (cardCtx) { e.preventDefault(); e.returnValue = ''; }
     });
 
 })(jQuery);

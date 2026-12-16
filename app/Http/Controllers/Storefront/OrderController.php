@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Setting;
 use App\Services\CartService;
+use App\Services\Dojo\DojoPaymentService;
 use App\Services\LoyaltyService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class OrderController extends Controller
     public function __construct(
         protected CartService $cart,
         protected LoyaltyService $loyalty,
+        protected DojoPaymentService $dojo,
     ) {}
 
     public function store(Request $request)
@@ -55,15 +57,17 @@ class OrderController extends Controller
             'coupon_code' => ['nullable', 'string', 'max:32'],
         ]);
 
-        // Card isn't wired to any gateway yet — reject explicitly rather
-        // than silently accepting it and creating an order stuck in a
-        // half-paid state. Remove this guard once a gateway integration
-        // exists; everything below (the payments table, the Payment row
-        // created in the transaction) already supports it.
-        if ($data['payment_method'] === 'card') {
-            return response()->json([
-                'message' => 'Card payments aren\'t available yet — please select Cash on Delivery.',
-            ], 422);
+        $isCard = $data['payment_method'] === 'card';
+
+        // A card order the customer abandoned earlier in this session (they went
+        // back, changed the basket, or pressed "Edit details") is cancelled first,
+        // so there is only ever ONE unpaid order per customer.
+        if ($staleNumber = $request->session()->pull('pending_card_order')) {
+            $stale = Order::where('order_number', $staleNumber)->first();
+
+            if ($stale && $stale->status === config('dojo.order_status_awaiting')) {
+                $this->dojo->cancelUnpaid($stale, 'Replaced by a new checkout');
+            }
         }
 
         $cartItems = $this->cart->detailedItems();
@@ -118,7 +122,7 @@ class OrderController extends Controller
 
         $total = $subtotal + $deliveryFee - $discount;
 
-        $order = DB::transaction(function () use ($data, $cartItems, $subtotal, $deliveryFee, $total, $coupon, $discount) {
+        $order = DB::transaction(function () use ($data, $cartItems, $subtotal, $deliveryFee, $total, $coupon, $discount,$isCard) {
 
             $order = Order::create([
                 // Works for both guest and logged-in customer: a guest
@@ -147,7 +151,9 @@ class OrderController extends Controller
                 'coupon_id'      => $coupon?->id,
                 'coupon_code'    => $coupon?->code,
                 'total'          => $total,
-                'status'         => 'pending',
+                // A card order waits as 'awaiting_payment' (invisible to the kitchen)
+                // until Dojo confirms the money. Cash orders go straight to 'pending'.
+                'status'         => $isCard ? config('dojo.order_status_awaiting') : 'pending',
             ]);
 
             foreach ($cartItems as $cartItem) {
@@ -171,7 +177,7 @@ class OrderController extends Controller
             Payment::create([
                 'order_id' => $order->id,
                 'method'   => $data['payment_method'],
-                // COD is "pending" until someone actually collects the
+                // COD (and a card payment that has not completed yet) is "pending" until someone actually collects the
                 // cash — a separate admin action (mark-as-paid), not
                 // something this endpoint can know at placement time.
                 'status'   => 'pending',
@@ -191,6 +197,13 @@ class OrderController extends Controller
 
             return $order;
         });
+
+        // Card: the order is saved but NOT confirmed. Keep the basket (so a failed
+        // payment can be retried), send no email yet, and hand the browser what it
+        // needs to show the Dojo card box right here in the page.
+        if ($isCard) {
+            return $this->beginCardPayment($request, $order);
+        }
 
         $this->cart->clear();
 
@@ -213,6 +226,35 @@ class OrderController extends Controller
         return response()->json([
             'order_number'     => $order->order_number,
             'confirmation_url' => route('storefront.order.confirmation', $order->order_number),
+        ]);
+    }
+
+    /** Create the Dojo payment intent and return the secret the in-page card box needs. */
+    private function beginCardPayment(Request $request, Order $order)
+    {
+        $payment = Payment::where('order_id', $order->id)->latest('id')->first();
+
+        try {
+            $intent = $this->dojo->startCardPayment($order, $payment);
+        } catch (\Throwable $e) {
+            Log::error('Dojo: could not start card payment', ['order' => $order->order_number, 'error' => $e->getMessage()]);
+
+            $this->dojo->cancelUnpaid($order, 'Could not start the card payment', false);
+
+            return response()->json([
+                'message' => 'We could not start the card payment just now. Please try again, or choose Cash on Delivery.',
+            ], 422);
+        }
+
+        $request->session()->put('pending_card_order', $order->order_number);
+
+        return response()->json([
+            'requires_payment' => true,
+            'order_number'     => $order->order_number,
+            'client_secret'    => $intent['clientSessionSecret'],
+            'amount_display'   => '£' . number_format((float) $order->total, 2),
+            'confirm_url'      => route('storefront.checkout.card.confirm'),
+            'cancel_url'       => route('storefront.checkout.card.cancel'),
         ]);
     }
 

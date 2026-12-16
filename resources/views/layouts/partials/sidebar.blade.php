@@ -29,13 +29,20 @@
           <div class="menu-title">Orders</div>
         </a>
       </li>
-
-      <li>
+       <li>
         <a href="{{ route('orders.accept') }}" class="{{ request()->routeIs('orders.accept') ? 'mm-active' : '' }}">
           <div class="parent-icon"><i class="material-icons-outlined">notifications_active</i></div>
           <div class="menu-title">Accept Orders</div>
         </a>
       </li>
+<li>
+  <a href="{{ route('payments.index') }}" class="{{ request()->routeIs('payments.*') ? 'mm-active' : '' }}">
+    <div class="parent-icon"><i class="material-icons-outlined">payments</i></div>
+    <div class="menu-title">Payments</div>
+  </a>
+</li>
+ 
+     
 
       {{-- NEW: visitor analytics --}}
       <li class="menu-label">Analytics</li>

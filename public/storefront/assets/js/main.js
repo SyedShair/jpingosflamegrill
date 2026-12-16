@@ -84,6 +84,27 @@
 	   Slider Activation
 	------------------------------------------*/
 
+	/* Shared mobile/touch settings for the product, deal and list sliders.
+	   - no loop: loop clones every slide, and swiping a clone (or a link/button inside it)
+	     is what froze the slider and sometimes opened a page / reloaded
+	   - touchAngle: only mostly-sideways swipes move the slider; up/down scrolls the page
+	   - threshold: tiny finger wobbles count as a tap, not a swipe
+	   - touchStartPreventDefault false: the browser can still scroll the page over a slider
+	   - observer*: re-measure when a hidden tab (All Menu / Featured / Deals) is shown */
+	var touchSafe = {
+		loop: false,
+		observer: true,
+		observeParents: true,
+		watchOverflow: true,
+		touchAngle: 30,
+		threshold: 8,
+		touchStartPreventDefault: false,
+		touchReleaseOnEdges: true,
+		preventClicks: true,
+		preventClicksPropagation: true,
+		preventInteractionOnTransition: true
+	};
+
 	/* Hero Slider Activation */
     var swiper = new Swiper('.hero-slider .swiper-container', {
         loop: true,
@@ -113,8 +134,7 @@
 	});
 
 	/* Product Carousel Activation */
-    var productCarousel = new Swiper('.product-carousel .swiper-container', {
-		loop: true,
+    var productCarousel = new Swiper('.product-carousel .swiper-container', $.extend({}, touchSafe, {
 		slidesPerView: 3,
 		spaceBetween: 0,
         pagination: false,
@@ -161,7 +181,7 @@
 				slidesPerView: 4,
 			}
 		}
-	});
+	}));
 	/* Modal Product Carousel Activation */
     var productCarousel = new Swiper('.modal-product-carousel .swiper-container', {
 		loop: true,
@@ -179,8 +199,7 @@
 	});
 
 	/* Product Deal Crousel Activation */
-	var productCarousel = new Swiper('.product-deal-carousel .swiper-container', {
-        loop: true,
+	var productCarousel = new Swiper('.product-deal-carousel .swiper-container', $.extend({}, touchSafe, {
         slidesPerView: 2,
 		spaceBetween: 0,
         pagination: false,
@@ -216,11 +235,10 @@
 				slidesPerView: 2,
 			}
 		}
-	});
+	}));
 
 	/* Product List Crousel Activation */
-	var productCarousel = new Swiper('.product-list-carousel .swiper-container', {
-		loop: true,
+	var productCarousel = new Swiper('.product-list-carousel .swiper-container', $.extend({}, touchSafe, {
 		slidesPerView: 1,
 		spaceBetween: 0,
 		pagination: false,
@@ -237,9 +255,8 @@
 		// 	type: 'bullets',
 		// 	clickable: 'true'
 		// }
-	});
-	var productCarousel = new Swiper('.product-list-carousel-2 .swiper-container', {
-		loop: true,
+	}));
+	var productCarousel = new Swiper('.product-list-carousel-2 .swiper-container', $.extend({}, touchSafe, {
 		slidesPerView: 1,
 		spaceBetween: 0,
 		pagination: false,
@@ -256,9 +273,8 @@
 		// 	type: 'bullets',
 		// 	clickable: 'true'
 		// }
-	});
-	var productCarousel = new Swiper('.product-list-carousel-3 .swiper-container', {
-		loop: true,
+	}));
+	var productCarousel = new Swiper('.product-list-carousel-3 .swiper-container', $.extend({}, touchSafe, {
 		slidesPerView: 1,
 		spaceBetween: 0,
 		pagination: false,
@@ -270,6 +286,37 @@
 			nextEl: '.product-list-carousel-3 .swiper-product-list-next',
 			prevEl: '.product-list-carousel-3 .swiper-product-list-prev'
 		}
+	}));
+
+	/* When a tab (All Menu / Featured / Family Deals ...) is opened, re-measure the sliders inside it.
+	   Sliders built while their tab was hidden have no width, which makes them freeze on first swipe. */
+	document.querySelectorAll('[data-bs-toggle="tab"], [data-toggle="tab"]').forEach(function (tab) {
+		tab.addEventListener('shown.bs.tab', function () {
+			var pane = document.querySelector(tab.getAttribute('data-bs-target') || tab.getAttribute('href'));
+			if (!pane) { return; }
+			pane.querySelectorAll('.swiper-container').forEach(function (el) {
+				if (el.swiper) { el.swiper.update(); }
+			});
+		});
+	});
+
+	/* Swipe-click guard.
+	   On phones a swipe that starts on a dish image, title, quick-view icon or Add button can still
+	   fire a "click" when the finger lifts, which opens a dish link (or submits the cart button)
+	   half-way through a swipe -> "cannot open page" / reload. If the finger moved more than a few
+	   pixels, swallow that click before it reaches the link or button. */
+	document.querySelectorAll('.product-carousel, .product-deal-carousel, .product-list-carousel, .product-list-carousel-2, .product-list-carousel-3').forEach(function (box) {
+		var sx = 0, sy = 0, moved = false;
+		box.addEventListener('touchstart', function (e) {
+			var t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false;
+		}, { passive: true });
+		box.addEventListener('touchmove', function (e) {
+			var t = e.touches[0];
+			if (Math.abs(t.clientX - sx) > 6 || Math.abs(t.clientY - sy) > 6) { moved = true; }
+		}, { passive: true });
+		box.addEventListener('click', function (e) {
+			if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
+		}, true);   // capture phase: runs before the link / button gets the click
 	});
 
 	/*-- Brand Logo --*/
@@ -415,6 +462,12 @@
 	/*----------------------------------------
 		Aos Activation Js
 	------------------------------------------*/
+
+	/* Cards inside the sliders: no AOS fade-in. AOS and Swiper both transform these same elements
+	   (and AOS holds them at opacity 0 / pointer-events none until it decides they are "in view"),
+	   which is wasted work on every swipe on a phone. The slider itself still animates. */
+	$('.product-carousel [data-aos], .product-deal-carousel [data-aos], .product-list-carousel [data-aos], .product-list-carousel-2 [data-aos], .product-list-carousel-3 [data-aos]')
+		.removeAttr('data-aos').removeAttr('data-aos-delay');
 
 	AOS.init({
 		duration: 800, // values from 0 to 3000, with step 50ms
@@ -627,5 +680,45 @@
 
 
 
-})(jQuery);
+	/*-----------------------------------------
+		Debug log (only when the address ends with ?debug=1)
+		Shows what happened right before a crash, on the next visit.
+	------------------------------------------- */
+	(function () {
+		var on = /[?&]debug=1/.test(location.search), KEY = 'jpdebug_log';
+		if (!on) { return; }
+		var log = [];
+		try { log = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+		var prevEnded = /END/.test(log.slice(-4).join(' ')), first = !log.length;
+		var box = document.createElement('pre');
+		box.style.cssText = 'position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;margin:0;padding:6px;background:#000;color:#0f0;font:10px/1.3 monospace;z-index:2147483647;white-space:pre-wrap;';
+		document.body.appendChild(box);
+		function t() { return new Date().toISOString().substr(11, 8); }
+		function add(msg) {
+			log.push(t() + ' ' + msg);
+			if (log.length > 60) { log = log.slice(-60); }
+			try { localStorage.setItem(KEY, JSON.stringify(log)); } catch (e) {}
+			box.textContent = log.join('\n'); box.scrollTop = box.scrollHeight;
+		}
+		add(first ? '--- first visit with debug on' : (prevEnded ? '--- new visit (last visit ended normally)' : '--- new visit (LAST VISIT DID NOT END NORMALLY = page crashed)'));
+		window.addEventListener('error', function (e) { add('ERROR ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+		window.addEventListener('unhandledrejection', function (e) { add('PROMISE ' + (e.reason && e.reason.message || e.reason)); });
+		window.addEventListener('pagehide', function () { add('END pagehide'); });
+		document.addEventListener('visibilitychange', function () { add('visibility ' + document.visibilityState); });
+		document.addEventListener('touchstart', function (e) {
+			var el = e.target, path = [];
+			while (el && el.nodeType === 1 && path.length < 4) { path.push(el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')); el = el.parentNode; }
+			add('touch ' + path.join(' < '));
+		}, { passive: true, capture: true });
+		document.addEventListener('click', function (e) {
+			var a = e.target.closest && e.target.closest('a,button');
+			if (a) { add('click ' + (a.getAttribute('href') || a.tagName) + (e.defaultPrevented ? ' (blocked)' : '')); }
+		}, true);
+		window.addEventListener('beforeunload', function () { add('beforeunload -> ' + document.activeElement.tagName); });
+		document.querySelectorAll('.swiper-container').forEach(function (el, i) {
+			if (el.swiper) { el.swiper.on('slideChange', function () { add('slide ' + (el.parentNode.className.split(' ')[0]) + ' #' + i + ' -> ' + el.swiper.activeIndex + '/' + el.swiper.slides.length); }); }
+		});
+		add('ready: ' + document.querySelectorAll('img').length + ' images, ' + document.querySelectorAll('.swiper-container').length + ' sliders');
+	})();
 
+})(jQuery);

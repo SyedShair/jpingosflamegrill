@@ -1,27 +1,43 @@
 {{--
   Usage: @include('storefront.partials.add-to-cart-button', ['item' => $dish])
-  Optional: 'optionsContainer' => 'dish-customizations-list' (reads checked
-  inputs from that container as the selected option_value ids), and
-  'quantityInput' => 'dish-quantity' (reads a quantity <input id="...">).
-  Optional: 'deal' => $deal — the specific deal object whose price is
-  currently displayed for this item (e.g. on a Daily Deals card). Pins
-  the cart to that exact deal's price instead of letting the server
-  guess which active deal applies, in case more than one does.
+
+  On menu cards the button opens a "choose your options" pop-up (sauces, sides,
+  extras, quantity, live price) and then adds to the cart. Dishes with no
+  options are added straight away.
+
+  On the dish page (when 'optionsContainer' is passed) it renders the normal
+  Add To Cart button that your existing page script already handles, because
+  the options are already on that page.
+
+  Optional: 'optionsContainer', 'quantityInput', 'deal' => $deal, 'label' => '...'
+  Styles and script are included once per page, so no other files are needed.
 --}}
-<button
-    type="button"
-    class="btn btn-outline-dark btn-hover-primary js-add-to-cart jp-cart-btn"
-    data-menu-item-id="{{ $item->id }}"
-    @if(!empty($optionsContainer))
+@if (!empty($optionsContainer))
+    <button
+        type="button"
+        class="btn btn-outline-dark btn-hover-primary js-add-to-cart jp-cart-btn"
+        data-menu-item-id="{{ $item->id }}"
         data-options-container="{{ $optionsContainer }}"
-    @endif
-    @if(!empty($quantityInput))
-        data-quantity-input="{{ $quantityInput }}"
-    @endif
-    @if(!empty($deal))
-        data-deal-id="{{ $deal->id }}"
-    @endif
->
-    <i class="fa fa-shopping-cart me-2"></i>
-    <span class="jp-cart-label">Add To Cart</span>
-</button>
+        @if (!empty($quantityInput)) data-quantity-input="{{ $quantityInput }}" @endif
+        @if (!empty($deal)) data-deal-id="{{ $deal->id }}" @endif
+    >
+        <i class="fa fa-shopping-cart me-2"></i>
+        <span class="jp-cart-label">{{ $label ?? 'Add To Cart' }}</span>
+    </button>
+@else
+    @once
+        @include('storefront.partials.options-modal-assets')
+    @endonce
+    <button
+        type="button"
+        class="jp-view-btn jp-opt-open"
+        data-options-url="{{ route('storefront.dish.options', $item->slug) }}"
+        data-menu-item-id="{{ $item->id }}"
+        @if (!empty($deal)) data-deal-id="{{ $deal->id }}" @endif
+        aria-haspopup="dialog"
+        aria-label="Choose options and add {{ $item->name }} to cart"
+    >
+        <i class="fa fa-shopping-cart" aria-hidden="true"></i>
+        <span class="jp-cart-label">{{ $label ?? 'Add To Cart' }}</span>
+    </button>
+@endif

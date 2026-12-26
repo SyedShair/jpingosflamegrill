@@ -42,6 +42,9 @@
                                     <a href="{{ route('storefront.track-order') }}">
                                         <i class="fa fa-search"></i> Track Order
                                     </a>
+                                    <a href="{{ route('storefront.gift-points') }}">
+                                        <i class="fa fa-gift"></i> Points &amp; Vouchers
+                                    </a>
                                     <a href="#address-edit" data-bs-toggle="tab">
                                         <i class="fa fa-map-marker"></i> Shipping Address
                                     </a>

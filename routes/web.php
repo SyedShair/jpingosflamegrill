@@ -23,6 +23,7 @@ use App\Http\Controllers\Storefront\MenuController;
 use App\Http\Controllers\Storefront\DealController;
 use App\Http\Controllers\Storefront\CategoryController;
 use App\Http\Controllers\Storefront\HomeController;
+use App\Http\Controllers\Storefront\DishOptionsController;
 use App\Http\Controllers\Storefront\DishController;
 use App\Http\Controllers\Storefront\CartController;
 use App\Http\Controllers\Storefront\CheckoutController;
@@ -45,6 +46,7 @@ use App\Livewire\Reservations\Settings as ReservationSettings;
 use App\Http\Controllers\Storefront\CardPaymentController;
 use App\Http\Controllers\DojoWebhookController;
 use App\Http\Controllers\Storefront\LegalPageController;
+use App\Http\Controllers\Storefront\GiftPointsController;
 
 
 Route::get('/terms-and-conditions', [LegalPageController::class, 'show'])->defaults('page', 'terms')->name('legal.terms');
@@ -105,6 +107,8 @@ Route::middleware(['track.visit', \App\Http\Middleware\LogStorefrontSearch::clas
 */
 Route::get('/dish/{menuItem:slug}/quickview', [HomeController::class, 'quickview'])
     ->name('storefront.dish.quickview');
+Route::get('/dish/{menuItem:slug}/options', [DishOptionsController::class, 'show'])
+    ->name('storefront.dish.options');
 Route::get('/deals/{deal}/quickview', [DealController::class, 'quickview'])
     ->name('storefront.deals.quickview');
 
@@ -155,6 +159,10 @@ Route::middleware('auth:customer')->group(function () {
     Route::post('/account/details', [CustomerAccountController::class, 'updateDetails'])->name('storefront.account.update-details');
     Route::post('/account/password', [CustomerAccountController::class, 'updatePassword'])->name('storefront.account.update-password');
     Route::post('/account/address', [CustomerAccountController::class, 'updateAddress'])->name('storefront.account.update-address');
+
+    // Points -> gift vouchers
+    Route::get('/account/gift-points', [GiftPointsController::class, 'show'])->name('storefront.gift-points');
+    Route::post('/account/gift-points/redeem', [GiftPointsController::class, 'redeem'])->middleware('throttle:10,1')->name('storefront.gift-points.redeem');
 });
 
 Route::get('/account/verify/{customer}', [EmailVerificationController::class, 'verify'])

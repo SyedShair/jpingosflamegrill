@@ -41,6 +41,12 @@
     <div class="menu-title">Payments</div>
   </a>
 </li>
+      <li>
+        <a href="{{ route('customers.index') }}" class="{{ request()->routeIs('customers.*') ? 'mm-active' : '' }}">
+          <div class="parent-icon"><i class="material-icons-outlined">groups</i></div>
+          <div class="menu-title">Customers</div>
+        </a>
+      </li>
  
      
 
@@ -88,7 +94,19 @@
           <div class="parent-icon"><i class="material-icons-outlined">card_giftcard</i></div>
           <div class="menu-title">Reward Coupons</div>
         </a>
-      </li> 
+      </li>
+      <li>
+        <a href="{{ route('customer-points.index') }}" class="{{ request()->routeIs('customer-points.*') ? 'mm-active' : '' }}">
+          <div class="parent-icon"><i class="material-icons-outlined">stars</i></div>
+          <div class="menu-title">Customer Points</div>
+        </a>
+      </li>
+      <li>
+        <a href="{{ route('gift-point-rules.index') }}" class="{{ request()->routeIs('gift-point-rules.*') ? 'mm-active' : '' }}">
+          <div class="parent-icon"><i class="material-icons-outlined">tune</i></div>
+          <div class="menu-title">Points Rules</div>
+        </a>
+      </li>
 
 
       <li>
@@ -108,6 +126,7 @@
     <div class="parent-icon"><i class="material-icons-outlined">event</i></div>
     <div class="menu-title">Reservations</div>
   </a>
+</li>
 <li>
   <a href="{{ route('newsletter.subscribers') }}" class="{{ request()->routeIs('newsletter.subscribers') ? 'mm-active' : '' }}">
     <div class="parent-icon"><i class="material-icons-outlined">mail</i></div>
